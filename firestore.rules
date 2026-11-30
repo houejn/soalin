@@ -1,0 +1,140 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function examOwner(examId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/exams/$(examId)).data.ownerUid == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+
+      allow create: if isSelf(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.handle is string
+        && request.resource.data.handleLower is string
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 60
+        && request.resource.data.role in ['examiner', 'student']
+        && request.resource.data.friends is list
+        && request.resource.data.friends.size() == 0;
+
+      allow update: if isSelf(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.handle == resource.data.handle
+        && request.resource.data.handleLower == resource.data.handleLower
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName',
+          'displayNameLower',
+          'bio',
+          'role',
+          'photoURL',
+          'friends',
+          'updatedAt'
+        ])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 60
+        && request.resource.data.role in ['examiner', 'student']
+        && request.resource.data.friends.size() <= 200;
+
+      allow delete: if false;
+    }
+
+    match /handles/{handle} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && handle.matches('^[a-z0-9][a-z0-9_-]{2,23}$')
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.handle == handle;
+
+      allow update, delete: if false;
+    }
+
+    match /exams/{examId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.subjects is list
+        && request.resource.data.subjects.size() >= 1
+        && request.resource.data.subjects.size() <= 8;
+
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid;
+
+      allow delete: if signedIn()
+        && resource.data.ownerUid == request.auth.uid;
+
+      match /questions/{questionId} {
+        allow read: if signedIn();
+        allow create, update, delete: if examOwner(examId);
+      }
+
+      // Kunci jawaban TIDAK boleh dibaca murid. Hanya examiner pemilik ujian
+      // dan Firebase Admin (server penilaian) yang dapat mengaksesnya.
+      match /keys/{keyId} {
+        allow read: if examOwner(examId);
+        allow create, update, delete: if examOwner(examId);
+      }
+    }
+
+    match /attempts/{attemptId} {
+      allow read: if signedIn()
+        && (
+          resource.data.studentUid == request.auth.uid
+          || resource.data.examOwnerUid == request.auth.uid
+        );
+
+      allow create: if signedIn()
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.status == 'in_progress'
+        && request.resource.data.answers is map
+        && request.resource.data.answers.size() == 0
+        && request.resource.data.examId is string
+        && request.resource.data.examOwnerUid is string
+        && get(/databases/$(database)/documents/exams/$(request.resource.data.examId)).data.ownerUid == request.resource.data.examOwnerUid;
+
+      allow update: if signedIn()
+        && resource.data.studentUid == request.auth.uid
+        && resource.data.status == 'in_progress'
+        && request.resource.data.studentUid == resource.data.studentUid
+        && request.resource.data.status == 'in_progress'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'answers',
+          'updatedAt'
+        ])
+        && request.resource.data.answers is map
+        && request.resource.data.answers.size() <= 180;
+
+      allow delete: if false;
+
+      // Rincian pembahasan disimpan terpisah agar dokumen attempt tidak
+      // melewati batas ukuran Firestore. Hanya murid pemilik dan examiner
+      // pemilik ujian yang dapat membacanya.
+      match /review/{reviewId} {
+        allow read: if signedIn()
+          && (
+            get(/databases/$(database)/documents/attempts/$(attemptId)).data.studentUid == request.auth.uid
+            || get(/databases/$(database)/documents/attempts/$(attemptId)).data.examOwnerUid == request.auth.uid
+          );
+        allow write: if false;
+      }
+    }
+  }
+}
