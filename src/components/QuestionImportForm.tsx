@@ -44,13 +44,14 @@ export function QuestionImportForm({
 }: {
   exam: Exam;
   profile: UserProfile;
-  onAdded: () => void | Promise<void>;
+  onAdded: (count: number) => void | Promise<void>;
   compact?: boolean;
 }) {
   const [subjectId, setSubjectId] = useState(exam.subjects[0]?.id || "");
   const [type, setType] = useState<QuestionType>("multiple_choice");
-  const [count, setCount] = useState(1);
+  const [count, setCount] = useState("1");
   const [text, setText] = useState("");
+  const countNumber = count.trim() === "" ? 0 : Number(count);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [details, setDetails] = useState<string[]>([]);
@@ -92,7 +93,7 @@ export function QuestionImportForm({
     resetMessages();
     const length = detectArrayLength(value);
     if (length !== null && length > 0) {
-      setCount(length);
+      setCount(String(length));
     }
   }
 
@@ -102,7 +103,7 @@ export function QuestionImportForm({
   }
 
   function fillSample() {
-    setText(JSON.stringify(makeSamples(type, count), null, 2));
+    setText(JSON.stringify(makeSamples(type, countNumber || 1), null, 2));
     resetMessages();
   }
 
@@ -121,7 +122,7 @@ export function QuestionImportForm({
       type,
       subject: ensureSubject(),
       text,
-      count,
+      count: countNumber,
       startOrder: exam.nextOrder || exam.questionCount + 1,
       existingQuestionCount: exam.questionCount,
     });
@@ -166,9 +167,9 @@ export function QuestionImportForm({
         `${parsed.questions.length} soal berhasil ditambahkan ke ${subject?.name}.`,
       );
       setText("");
-      setCount(1);
+      setCount("1");
       setPreview(null);
-      await onAdded();
+      await onAdded(parsed.questions.length);
     } catch (saveError) {
       if (saveError instanceof QuestionImportError) {
         setError(saveError.message);
@@ -194,7 +195,7 @@ export function QuestionImportForm({
     <div className={compact ? "import-form import-form-compact" : "import-form"}>
       <div className="form-grid form-grid-3">
         <label className="field">
-          <span>Mata pelajaran</span>
+          <span>Bagian / mapel</span>
           <select
             value={subjectId}
             onChange={(event) => {
@@ -234,7 +235,7 @@ export function QuestionImportForm({
             max={MAX_IMPORT_QUESTIONS}
             value={count}
             onChange={(event) => {
-              setCount(Number(event.target.value));
+              setCount(event.target.value);
               resetMessages();
             }}
             disabled={busy}
@@ -249,13 +250,18 @@ export function QuestionImportForm({
           onClick={fillSample}
           disabled={busy}
         >
-          Isi contoh {count} soal
+          Isi contoh {countNumber || 1} soal
         </button>
         <span className="muted small">
           Kapasitas: {exam.questionCount}/{MAX_EXAM_QUESTIONS} soal. Sisa{" "}
           {remaining}.
         </span>
       </div>
+
+      <Notice kind="info">
+        Teks soal dan pilihan mendukung LaTeX <code>$...$</code> /{" "}
+        <code>$$...$$</code> serta teks Arab dengan arah otomatis.
+      </Notice>
 
       <label className="field">
         <span>Array JSON soal</span>

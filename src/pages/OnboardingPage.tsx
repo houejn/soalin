@@ -1,54 +1,40 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
   createProfile,
   getProfileByHandle,
   HandleTakenError,
   normalizeHandle,
+  suggestedHandle,
   validateHandle,
 } from "../lib/db";
 import { friendlyError } from "../lib/errors";
-import type { Role } from "../types";
 import { InlineError, Loading, Notice } from "../components/Feedback";
-
-function suggestedHandle(name: string, email: string) {
-  const base = (name || email.split("@")[0] || "pengguna")
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 20);
-  return base.length >= 3 ? base : `pengguna-${Math.floor(Math.random() * 900 + 100)}`;
-}
+import { EmailVerificationNotice } from "../components/EmailVerificationNotice";
 
 export function OnboardingPage() {
   const { status, user, profile, refreshProfile } = useAuth();
   const navigate = useNavigate();
-  const [displayName, setDisplayName] = useState(
-    user?.displayName || "",
-  );
+  const [displayName, setDisplayName] = useState(user?.displayName || "");
   const [handle, setHandle] = useState(
     suggestedHandle(user?.displayName || "", user?.email || ""),
   );
-  const [role, setRole] = useState<Role>("examiner");
   const [bio, setBio] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [checkingHandle, setCheckingHandle] = useState(false);
 
   useEffect(() => {
     if (status === "signedOut") navigate("/masuk", { replace: true });
     if (status === "ready" && profile) navigate("/", { replace: true });
   }, [status, profile, navigate]);
 
-  useEffect(() => {
-    if (!user) return;
-    if (!displayName && user.displayName) setDisplayName(user.displayName);
-    if (!handle) {
-      setHandle(suggestedHandle(user.displayName || "", user.email || ""));
-    }
-  }, [user, displayName, handle]);
+  function handleHandleChange(value: string) {
+    // Jangan trim/normalize saat mengetik; hanya batasi karakter agar kursor
+    // tidak melompat dan pengguna bisa menghapus teks.
+    setHandle(value.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 6));
+    setError("");
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -58,21 +44,21 @@ export function OnboardingPage() {
       setError("Nama tampilan minimal 2 karakter.");
       return;
     }
+    if (!/^\d{3}$/.test(handle.slice(3))) {
+      setError("ID harus terdiri dari 3 huruf diikuti 3 angka, contoh abc123.");
+      return;
+    }
     const handleError = validateHandle(handle);
     if (handleError) {
       setError(handleError);
       return;
     }
-    if (role !== "examiner" && role !== "student") {
-      setError("Pilih peran terlebih dahulu.");
-      return;
-    }
+
     setBusy(true);
-    setCheckingHandle(true);
     try {
       const existing = await getProfileByHandle(handle);
       if (existing) {
-        setError("ID/username tersebut sudah dipakai. Pilih yang lain.");
+        setError("ID tersebut sudah dipakai. Coba tiga angka lain.");
         return;
       }
       await createProfile(
@@ -80,7 +66,6 @@ export function OnboardingPage() {
         {
           displayName: name,
           handle: normalizeHandle(handle),
-          role,
           bio,
         },
         user?.photoURL || "",
@@ -95,7 +80,6 @@ export function OnboardingPage() {
       }
     } finally {
       setBusy(false);
-      setCheckingHandle(false);
     }
   }
 
@@ -104,26 +88,32 @@ export function OnboardingPage() {
 
   return (
     <div className="onboarding-page">
-      <div className="onboarding-intro">
-        <h1>Lengkapi profil</h1>
-        <p>
-          ID profil dipakai untuk menemukan examiner, teman, dan ujian. Pilih ID
-          yang mudah dibagikan, misalnya <code>bu-rani</code> atau{" "}
-          <code>rani-sd5</code>.
+      <div className="onboarding-brand">
+        <Link to="/" className="brand">Soalin</Link>
+        <p className="eyebrow">Satu langkah lagi</p>
+        <h1>Lengkapi profilmu</h1>
+        <p className="landing-lede">
+          ID profil dipakai untuk membagikan ujian dan rangkuman. Semua akun
+          bisa membuat ujian, mengerjakan, dan menulis.
         </p>
-        <dl className="definition-list">
-          <dt>Examiner / guru</dt>
-          <dd>Membuat ujian, menambahkan mapel dan soal, serta melihat hasil murid.</dd>
-          <dt>Murid</dt>
-          <dd>Mengerjakan ujian yang tersedia, melihat skor, dan melanjutkan ujian.</dd>
-        </dl>
+        <div className="onboarding-preview">
+          <div className="profile-preview-avatar">
+            {displayName ? displayName.slice(0, 2).toUpperCase() : "?"}
+          </div>
+          <div>
+            <strong>{displayName || "Nama tampilan"}</strong>
+            <span className="muted">@{handle || "abc123"}</span>
+            <p className="small muted">
+              Foto profil otomatis dibuat. Bisa diganti di pengaturan.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <form className="panel onboarding-form" onSubmit={handleSubmit}>
-        <div className="panel-heading">
-          <h2>Profil baru</h2>
-        </div>
-        <div className="panel-body stack">
+      <form className="onboarding-form" onSubmit={handleSubmit}>
+        <h2>Profil baru</h2>
+        <EmailVerificationNotice compact />
+        <div className="stack">
           <label className="field">
             <span>Nama tampilan</span>
             <input
@@ -136,57 +126,31 @@ export function OnboardingPage() {
               disabled={busy}
             />
           </label>
+
           <label className="field">
-            <span>ID / username</span>
+            <span>ID profil</span>
             <div className="input-prefix">
               <span>@</span>
               <input
                 type="text"
                 value={handle}
-                onChange={(event) => setHandle(normalizeHandle(event.target.value))}
-                placeholder="bu-rani"
-                maxLength={24}
+                onChange={(event) => handleHandleChange(event.target.value)}
+                placeholder="abc123"
+                maxLength={6}
+                pattern="[a-z]{3}[0-9]{3}"
+                title="3 huruf lalu 3 angka, contoh abc123"
                 required
                 disabled={busy}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </div>
             <span className="field-hint">
-              Huruf kecil, angka, tanda hubung, atau garis bawah. Tidak bisa
-              diubah setelah dibuat.
+              3 huruf kecil lalu 3 angka. Contoh: abc123. ID tidak bisa diubah
+              setelah dibuat.
             </span>
           </label>
-
-          <fieldset className="role-choice">
-            <legend>Peran</legend>
-            <label className={role === "examiner" ? "role-option active" : "role-option"}>
-              <input
-                type="radio"
-                name="role"
-                value="examiner"
-                checked={role === "examiner"}
-                onChange={() => setRole("examiner")}
-                disabled={busy}
-              />
-              <span>
-                <strong>Examiner / guru</strong>
-                <small>Membuat ujian dan menilai.</small>
-              </span>
-            </label>
-            <label className={role === "student" ? "role-option active" : "role-option"}>
-              <input
-                type="radio"
-                name="role"
-                value="student"
-                checked={role === "student"}
-                onChange={() => setRole("student")}
-                disabled={busy}
-              />
-              <span>
-                <strong>Murid</strong>
-                <small>Mengerjakan ujian dan melihat hasil.</small>
-              </span>
-            </label>
-          </fieldset>
 
           <label className="field">
             <span>Bio (opsional)</span>
@@ -202,17 +166,19 @@ export function OnboardingPage() {
           </label>
 
           <InlineError>{error}</InlineError>
-          {busy && checkingHandle ? (
-            <Notice kind="info">Memeriksa ID dan membuat profil…</Notice>
-          ) : null}
+          {busy ? <Notice kind="info">Membuat profil…</Notice> : null}
 
           <button
             type="submit"
             className="button button-primary button-block"
             disabled={busy}
           >
-            {busy ? "Menyimpan…" : "Simpan profil"}
+            {busy ? "Menyimpan…" : "Mulai menggunakan Soalin"}
           </button>
+          <p className="small muted center">
+            Dengan lanjut, kamu menyetujui penggunaan akun untuk menyimpan
+            ujian dan konten belajarmu.
+          </p>
         </div>
       </form>
     </div>

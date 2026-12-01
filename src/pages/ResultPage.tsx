@@ -212,9 +212,7 @@ export function ResultPage() {
         <div className="panel-heading">
           <h2>Nilai per mapel</h2>
           <span className="panel-hint">
-            {attempt.aiUsed
-              ? `Dinilai dengan ${attempt.model || "DeepSeek"}`
-              : "Penilaian otomatis"}
+            {attempt.aiUsed ? "Sebagian dinilai AI" : "Penilaian otomatis"}
           </span>
         </div>
         <div className="panel-body">
@@ -301,7 +299,7 @@ export function ResultPage() {
             className="button"
             to={`/u/${attempt.studentHandle}`}
           >
-            Profil murid
+            Profil peserta
           </Link>
         ) : null}
         {isStudent ? (

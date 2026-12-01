@@ -75,6 +75,14 @@ export function FormatGuide({ type }: { type: QuestionType }) {
             Kolom <code>type</code> dan <code>subject</code> boleh dihilangkan;
             form sudah menentukan keduanya.
           </li>
+          <li>
+            LaTeX didukung di teks soal, pilihan, jawaban acuan, rubrik, dan
+            pembahasan: <code>$x^2$</code> atau <code>$$...$$</code>.
+          </li>
+          <li>
+            Teks Arab dan bahasa RTL lain tampil dengan arah otomatis; tidak
+            perlu membalik urutan teks.
+          </li>
         </ul>
         <p className="format-label">Contoh satu soal:</p>
         <pre className="json-example">{JSON.stringify([sample], null, 2)}</pre>

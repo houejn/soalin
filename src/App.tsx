@@ -9,12 +9,23 @@ import {
 import { useAuth } from "./context/AuthContext";
 import { Loading, Notice } from "./components/Feedback";
 import { Layout } from "./components/Layout";
+import { AddQuestionsPage } from "./pages/AddQuestionsPage";
+import { AdminPage } from "./pages/AdminPage";
+import { ArticlesPage } from "./pages/ArticlesPage";
 import { AttemptPage } from "./pages/AttemptPage";
 import { AuthPage } from "./pages/AuthPage";
+import { ComposeMessagePage } from "./pages/ComposeMessagePage";
+import { ContentEditorPage } from "./pages/ContentEditorPage";
+import { ContentViewPage } from "./pages/ContentViewPage";
+import { CreateExamPage } from "./pages/CreateExamPage";
 import { ExamDetailPage } from "./pages/ExamDetailPage";
 import { FormatPage } from "./pages/FormatPage";
 import { HomePage } from "./pages/HomePage";
+import { LandingPage } from "./pages/LandingPage";
 import { ManageExamPage } from "./pages/ManageExamPage";
+import { MessageDetailPage } from "./pages/MessageDetailPage";
+import { MessagesPage } from "./pages/MessagesPage";
+import { MyContentPage } from "./pages/MyContentPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { ProfilePage } from "./pages/ProfilePage";
@@ -70,6 +81,32 @@ VITE_FIREBASE_APP_ID=...`}
   );
 }
 
+function RootPage() {
+  const { status, profile, error } = useAuth();
+
+  if (status === "config-error") return <ConfigErrorPage />;
+  if (status === "loading") return <Loading label="Memuat…" />;
+  if (status === "error") {
+    return (
+      <div className="centered-page">
+        <Notice kind="error" title="Tidak dapat memuat profil">
+          <p>{error}</p>
+          <p>Periksa koneksi dan konfigurasi Firestore.</p>
+        </Notice>
+      </div>
+    );
+  }
+  if (status === "signedOut") return <LandingPage />;
+  if (status === "needsProfile" || !profile) {
+    return <Navigate to="/lengkapi-profil" replace />;
+  }
+  return (
+    <Layout>
+      <HomePage />
+    </Layout>
+  );
+}
+
 function AuthGate() {
   const { status, error, profile, signOutUser } = useAuth();
   const location = useLocation();
@@ -86,13 +123,6 @@ function AuthGate() {
             ini diizinkan untuk Authentication.
           </p>
         </Notice>
-        <button
-          type="button"
-          className="button"
-          onClick={() => window.location.reload()}
-        >
-          Muat ulang
-        </button>{" "}
         <button
           type="button"
           className="button"
@@ -135,12 +165,32 @@ export function App() {
     <>
       <ScrollToTop />
       <Routes>
+        <Route path="/" element={<RootPage />} />
         <Route path="/masuk" element={<AuthGatePage />} />
         <Route path="/lengkapi-profil" element={<OnboardingGate />} />
+        <Route path="/t/:postId" element={<ContentViewPage mode="post" />} />
+        <Route path="/artikel" element={<ArticlesPage />} />
+        <Route
+          path="/artikel/:articleId"
+          element={<ContentViewPage mode="article" />}
+        />
+
         <Route element={<AuthGate />}>
           <Route element={<Layout />}>
-            <Route path="/" element={<HomePage />} />
+            <Route path="/buat-ujian" element={<CreateExamPage />} />
             <Route path="/cari" element={<SearchPage />} />
+            <Route path="/tulis" element={<MyContentPage />} />
+            <Route path="/tulis/baru" element={<ContentEditorPage />} />
+            <Route path="/tulis/:postId/edit" element={<ContentEditorPage />} />
+            <Route path="/pesan" element={<MessagesPage />} />
+            <Route path="/pesan/baru" element={<ComposeMessagePage />} />
+            <Route path="/pesan/:messageId" element={<MessageDetailPage />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin/artikel/baru" element={<ContentEditorPage />} />
+            <Route
+              path="/admin/artikel/:articleId/edit"
+              element={<ContentEditorPage />}
+            />
             <Route path="/format-soal" element={<FormatPage />} />
             <Route path="/u/:handle" element={<ProfilePage />} />
             <Route path="/ujian/:examId" element={<ExamDetailPage />} />
@@ -148,12 +198,17 @@ export function App() {
               path="/ujian/:examId/kelola"
               element={<ManageExamPage />}
             />
+            <Route
+              path="/ujian/:examId/tambah-soal"
+              element={<AddQuestionsPage />}
+            />
             <Route path="/kerjakan/:attemptId" element={<AttemptPage />} />
             <Route path="/hasil/:attemptId" element={<ResultPage />} />
             <Route path="/pengaturan" element={<SettingsPage />} />
-            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>
+
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>
   );

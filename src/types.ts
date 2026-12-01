@@ -1,7 +1,5 @@
 import type { Timestamp } from "firebase/firestore";
 
-export type Role = "examiner" | "student";
-
 export type QuestionType =
   | "multiple_choice"
   | "multiple_choice_complex"
@@ -9,6 +7,8 @@ export type QuestionType =
   | "true_false"
   | "short_answer"
   | "essay";
+
+export type ExamMode = "single" | "grouped";
 
 export interface Subject {
   id: string;
@@ -24,6 +24,7 @@ export interface Exam {
   title: string;
   titleLower: string;
   description: string;
+  mode: ExamMode;
   subjects: Subject[];
   questionCount: number;
   maxScore: number;
@@ -74,16 +75,15 @@ export interface UserProfile {
   handleLower: string;
   displayName: string;
   displayNameLower: string;
-  role: Role;
   bio: string;
   photoURL: string;
-  friends: string[];
+  isAdmin: boolean;
   stats: UserStats;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
 
-export type AttemptStatus = "in_progress" | "graded";
+export type AttemptStatus = "in_progress" | "grading" | "graded";
 
 export interface ReviewItem {
   id: string;
@@ -154,11 +154,75 @@ export interface Attempt {
   durationSeconds?: number;
 }
 
-export interface SearchPerson extends UserProfile {}
-
 export interface ProfileInput {
   displayName: string;
   handle: string;
-  role: Role;
   bio: string;
+}
+
+export interface Message {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  senderHandle: string;
+  recipientUid: string;
+  recipientName: string;
+  recipientHandle: string;
+  subject: string;
+  body: string;
+  createdAt: Timestamp | null;
+  readAt: Timestamp | null;
+}
+
+export type PostKind = "ringkasan" | "buku" | "artikel";
+
+export type ContentBlockType =
+  | "heading"
+  | "text"
+  | "image"
+  | "table"
+  | "youtube"
+  | "pdf";
+
+export interface ContentBlock {
+  id: string;
+  type: ContentBlockType;
+  text?: string;
+  level?: 2 | 3;
+  src?: string;
+  alt?: string;
+  caption?: string;
+  headers?: string[];
+  /** Setiap baris disimpan sebagai teks dengan pemisah "|" agar Firestore
+   * tidak menerima nested array. */
+  rows?: string[];
+  url?: string;
+  title?: string;
+}
+
+export interface Post {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  authorHandle: string;
+  kind: PostKind;
+  title: string;
+  excerpt: string;
+  blocks: ContentBlock[];
+  published: boolean;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface Article {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  authorHandle: string;
+  title: string;
+  excerpt: string;
+  blocks: ContentBlock[];
+  published: boolean;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
 }

@@ -1,4 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Link,
   NavLink,
@@ -7,19 +12,40 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { initials } from "../lib/format";
-import { ApiStatus } from "./ApiStatus";
+import { listInbox } from "../lib/db";
+import { EmailVerificationNotice } from "./EmailVerificationNotice";
+import { UserAvatar } from "./UserAvatar";
 
-export function Layout() {
+export function Layout({ children }: { children?: ReactNode }) {
   const { profile, signOutUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [query, setQuery] = useState("");
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (location.pathname === "/cari") setQuery(params.get("q") || "");
   }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!profile) return;
+    let active = true;
+    async function refreshUnread() {
+      try {
+        const inbox = await listInbox(profile!.uid, 100);
+        if (active) setUnread(inbox.filter((message) => !message.readAt).length);
+      } catch {
+        if (active) setUnread(0);
+      }
+    }
+    void refreshUnread();
+    window.addEventListener("soalin:messages-changed", refreshUnread);
+    return () => {
+      active = false;
+      window.removeEventListener("soalin:messages-changed", refreshUnread);
+    };
+  }, [profile]);
 
   function handleSearch(event: FormEvent) {
     event.preventDefault();
@@ -30,7 +56,7 @@ export function Layout() {
 
   async function handleSignOut() {
     await signOutUser();
-    navigate("/masuk", { replace: true });
+    navigate("/", { replace: true });
   }
 
   return (
@@ -38,89 +64,82 @@ export function Layout() {
       <a className="skip-link" href="#main">
         Lewati ke konten
       </a>
-      <header className="site-header">
-        <div className="header-inner">
+      <header className="app-header">
+        <div className="app-header-inner">
           <Link className="brand" to="/" aria-label="Soalin, beranda">
-            <span className="brand-mark" aria-hidden="true">
-              S
-            </span>
-            <span className="brand-text">
-              <strong>Soalin</strong>
-              <small>bank ujian &amp; penilaian AI</small>
-            </span>
+            Soalin
           </Link>
 
-          <form className="site-search" onSubmit={handleSearch} role="search">
+          <form className="app-search" onSubmit={handleSearch} role="search">
             <label className="sr-only" htmlFor="global-search">
-              Cari soal, ujian, atau profil
+              Cari ujian atau profil
             </label>
             <input
               id="global-search"
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cari ujian, mapel, examiner, teman…"
+              placeholder="Cari ujian atau profil…"
             />
             <button type="submit" className="button button-small">
               Cari
             </button>
           </form>
 
-          <div className="account-box">
-            {profile ? (
-              <>
-                <Link className="account-link" to={`/u/${profile.handle}`}>
-                  <span className="avatar avatar-small">
-                    {profile.photoURL ? (
-                      <img src={profile.photoURL} alt="" referrerPolicy="no-referrer" />
-                    ) : (
-                      initials(profile.displayName)
-                    )}
-                  </span>
-                  <span>
-                    <strong>{profile.displayName}</strong>
-                    <small>@{profile.handle}</small>
-                  </span>
-                </Link>
-                <button
-                  type="button"
-                  className="button button-quiet button-small"
-                  onClick={handleSignOut}
-                >
-                  Keluar
-                </button>
-              </>
-            ) : null}
-          </div>
-        </div>
-
-        <nav className="site-nav" aria-label="Navigasi utama">
-          <div className="nav-inner">
+          <nav className="app-nav" aria-label="Navigasi utama">
             <NavLink to="/" end>
               Beranda
             </NavLink>
-            <NavLink to="/cari">Cari</NavLink>
-            <NavLink to="/format-soal">Format soal</NavLink>
-            {profile ? <NavLink to={`/u/${profile.handle}`}>Profil</NavLink> : null}
-            <NavLink to="/pengaturan">Pengaturan</NavLink>
-            {profile?.role === "examiner" ? (
-              <Link to="/#buat-ujian">Buat ujian</Link>
-            ) : null}
-          </div>
-        </nav>
+            <NavLink to="/tulis">Tulis</NavLink>
+            <NavLink to="/pesan" className="messages-link">
+              Pesan
+              {unread > 0 ? <span className="nav-badge">{unread}</span> : null}
+            </NavLink>
+            {profile?.isAdmin ? <NavLink to="/admin">Admin</NavLink> : null}
+          </nav>
+
+          {profile ? (
+            <details className="account-menu">
+              <summary aria-label="Menu akun">
+                <UserAvatar
+                  name={profile.displayName}
+                  photoURL={profile.photoURL}
+                  size="sm"
+                />
+              </summary>
+              <div className="account-popover">
+                <div className="account-summary">
+                  <strong>{profile.displayName}</strong>
+                  <span className="muted small">@{profile.handle}</span>
+                </div>
+                <Link to={`/u/${profile.handle}`}>Profil</Link>
+                <Link to="/pengaturan">Pengaturan</Link>
+                <button type="button" onClick={handleSignOut}>
+                  Keluar
+                </button>
+              </div>
+            </details>
+          ) : null}
+        </div>
       </header>
 
+      <div className="app-subheader">
+        <EmailVerificationNotice compact />
+      </div>
+
       <main id="main" className="container page">
-        <Outlet />
+        {children ?? <Outlet />}
       </main>
 
-      <footer className="site-footer">
-        <div className="footer-inner">
-          <span>
-            Soalin · data tersimpan di Firebase · penilaian jawaban memakai
-            DeepSeek
+      <footer className="app-footer">
+        <div className="app-footer-inner">
+          <span>Soalin</span>
+          <span className="footer-links">
+            <a href="/#tentang">Tentang</a>
+            <a href="/#panduan">Panduan</a>
+            <Link to="/artikel">Artikel</Link>
+            <Link to="/pengaturan">Pengaturan</Link>
           </span>
-          <ApiStatus />
         </div>
       </footer>
     </>

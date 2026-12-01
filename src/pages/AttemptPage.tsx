@@ -22,6 +22,7 @@ import {
 import { getTypeLabel } from "../../shared/question-types.js";
 import type { Attempt, Exam, PublicQuestion } from "../types";
 import { AnswerEditor } from "../components/AnswerEditor";
+import { RichText } from "../components/RichText";
 import {
   ErrorState,
   Loading,
@@ -117,7 +118,7 @@ export function AttemptPage() {
         return;
       }
       if (loadedAttempt.studentUid !== profile.uid) {
-        setError("Halaman pengerjaan hanya dapat dibuka oleh murid pemilik percobaan.");
+        setError("Halaman pengerjaan hanya dapat dibuka oleh pemilik percobaan.");
         return;
       }
       setAttempt(loadedAttempt);
@@ -128,7 +129,7 @@ export function AttemptPage() {
       const loadedExam = await getExam(loadedAttempt.examId);
       if (!loadedExam) {
         setError(
-          "Ujian sudah dihapus oleh examiner. Jawaban tidak dapat dikirim.",
+          "Ujian sudah dihapus oleh pembuatnya. Jawaban tidak dapat dikirim.",
         );
         return;
       }
@@ -205,6 +206,23 @@ export function AttemptPage() {
     questions.length > 0
       ? Math.round((answeredCount / questions.length) * 100)
       : 0;
+
+  const questionGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      { name: string; items: Array<{ question: PublicQuestion; index: number }> }
+    >();
+    questions.forEach((question, index) => {
+      const key = question.subjectId || question.subjectName;
+      const group = groups.get(key) || {
+        name: question.subjectName,
+        items: [],
+      };
+      group.items.push({ question, index });
+      groups.set(key, group);
+    });
+    return [...groups.values()];
+  }, [questions]);
 
   const persist = useCallback(async (nextAnswers: Answers) => {
     if (!hydratedRef.current) return;
@@ -432,45 +450,57 @@ export function AttemptPage() {
 
       <div className="attempt-layout">
         <div className="attempt-main">
-          {questions.map((question, index) => {
-            const answered = isQuestionAnswered(
-              question,
-              answers[question.id],
-            );
-            return (
-              <article
-                className={`question-card${answered ? " question-answered" : ""}`}
-                id={`question-${question.id}`}
-                key={question.id}
-              >
-                <div className="question-head">
-                  <div>
-                    <span className="question-number">Soal {index + 1}</span>
-                    <TypeBadge type={question.type} />
-                    <span className="muted small">
-                      {question.subjectName} · {question.points} poin
-                    </span>
-                  </div>
-                  <span className={`question-state${answered ? " answered" : ""}`}>
-                    {answered ? "Terjawab" : "Belum dijawab"}
-                  </span>
+          {questionGroups.map((group) => (
+            <section className="attempt-section" key={group.name}>
+              {exam.mode === "grouped" ? (
+                <div className="attempt-section-head">
+                  <h2>{group.name}</h2>
+                  <span className="muted small">{group.items.length} soal</span>
                 </div>
-                <div className="question-prompt">{question.prompt}</div>
-                <AnswerEditor
-                  question={question}
-                  value={answers[question.id]}
-                  onChange={(value) => {
-                    if (locked) return;
-                    setAnswers((current) => ({
-                      ...current,
-                      [question.id]: value,
-                    }));
-                  }}
-                  disabled={locked}
-                />
-              </article>
-            );
-          })}
+              ) : null}
+              {group.items.map(({ question, index }) => {
+                const answered = isQuestionAnswered(
+                  question,
+                  answers[question.id],
+                );
+                return (
+                  <article
+                    className={`question-card${answered ? " question-answered" : ""}`}
+                    id={`question-${question.id}`}
+                    key={question.id}
+                  >
+                    <div className="question-head">
+                      <div>
+                        <span className="question-number">Soal {index + 1}</span>
+                        <TypeBadge type={question.type} />
+                        <span className="muted small">
+                          {question.points} poin
+                        </span>
+                      </div>
+                      <span className={`question-state${answered ? " answered" : ""}`}>
+                        {answered ? "Terjawab" : "Belum dijawab"}
+                      </span>
+                    </div>
+                    <div className="question-prompt">
+                      <RichText text={question.prompt} />
+                    </div>
+                    <AnswerEditor
+                      question={question}
+                      value={answers[question.id]}
+                      onChange={(value) => {
+                        if (locked) return;
+                        setAnswers((current) => ({
+                          ...current,
+                          [question.id]: value,
+                        }));
+                      }}
+                      disabled={locked}
+                    />
+                  </article>
+                );
+              })}
+            </section>
+          ))}
 
           <div className="submit-bar panel">
             <div>

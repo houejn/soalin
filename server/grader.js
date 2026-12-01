@@ -103,7 +103,7 @@ function aiFailure(error) {
   const code = error instanceof AIError ? error.code : "AI_ERROR";
   if (code === "NO_API_KEY") {
     return new GradeError(
-      "Penilaian AI belum dikonfigurasi oleh pengelola. Hubungi examiner.",
+      "Penilaian AI belum dikonfigurasi oleh pengelola. Hubungi pembuat ujian.",
       "AI_NOT_CONFIGURED",
       503,
     );

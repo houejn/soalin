@@ -11,6 +11,11 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true;
+    }
+
     function examOwner(examId) {
       return signedIn()
         && get(/databases/$(database)/documents/exams/$(examId)).data.ownerUid == request.auth.uid;
@@ -26,9 +31,7 @@ service cloud.firestore {
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 60
-        && request.resource.data.role in ['examiner', 'student']
-        && request.resource.data.friends is list
-        && request.resource.data.friends.size() == 0;
+        && request.resource.data.isAdmin == false;
 
       allow update: if isSelf(uid)
         && request.resource.data.uid == resource.data.uid
@@ -38,16 +41,12 @@ service cloud.firestore {
           'displayName',
           'displayNameLower',
           'bio',
-          'role',
           'photoURL',
-          'friends',
           'updatedAt'
         ])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
-        && request.resource.data.displayName.size() <= 60
-        && request.resource.data.role in ['examiner', 'student']
-        && request.resource.data.friends.size() <= 200;
+        && request.resource.data.displayName.size() <= 60;
 
       allow delete: if false;
     }
@@ -56,7 +55,7 @@ service cloud.firestore {
       allow read: if signedIn();
 
       allow create: if signedIn()
-        && handle.matches('^[a-z0-9][a-z0-9_-]{2,23}$')
+        && handle.matches('^[a-z]{3}[0-9]{3}$')
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.handle == handle;
 
@@ -70,6 +69,7 @@ service cloud.firestore {
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 3
+        && request.resource.data.mode in ['single', 'grouped']
         && request.resource.data.subjects is list
         && request.resource.data.subjects.size() >= 1
         && request.resource.data.subjects.size() <= 8;
@@ -86,8 +86,6 @@ service cloud.firestore {
         allow create, update, delete: if examOwner(examId);
       }
 
-      // Kunci jawaban TIDAK boleh dibaca murid. Hanya examiner pemilik ujian
-      // dan Firebase Admin (server penilaian) yang dapat mengaksesnya.
       match /keys/{keyId} {
         allow read: if examOwner(examId);
         allow create, update, delete: if examOwner(examId);
@@ -124,9 +122,6 @@ service cloud.firestore {
 
       allow delete: if false;
 
-      // Rincian pembahasan disimpan terpisah agar dokumen attempt tidak
-      // melewati batas ukuran Firestore. Hanya murid pemilik dan examiner
-      // pemilik ujian yang dapat membacanya.
       match /review/{reviewId} {
         allow read: if signedIn()
           && (
@@ -135,6 +130,85 @@ service cloud.firestore {
           );
         allow write: if false;
       }
+    }
+
+    // Pesan pribadi. Bukan chat realtime: daftar email-like + detail.
+    match /messages/{messageId} {
+      allow read: if signedIn()
+        && (
+          resource.data.senderUid == request.auth.uid
+          || resource.data.recipientUid == request.auth.uid
+        );
+
+      allow create: if signedIn()
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.recipientUid != request.auth.uid
+        && request.resource.data.recipientUid is string
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 1
+        && request.resource.data.subject.size() <= 120
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 1
+        && request.resource.data.body.size() <= 5000
+        && request.resource.data.readAt == null;
+
+      allow update: if signedIn()
+        && resource.data.recipientUid == request.auth.uid
+        && resource.data.readAt == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+        && request.resource.data.readAt is timestamp;
+
+      allow delete: if false;
+    }
+
+    // Rangkuman / buku milik pengguna.
+    match /posts/{postId} {
+      allow read: if resource.data.published == true
+        || (signedIn() && resource.data.authorUid == request.auth.uid)
+        || isAdmin();
+
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.kind in ['ringkasan', 'buku', 'artikel']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.blocks is list
+        && request.resource.data.blocks.size() >= 1
+        && request.resource.data.published is bool;
+
+      allow update: if signedIn()
+        && (resource.data.authorUid == request.auth.uid || isAdmin())
+        && request.resource.data.authorUid == resource.data.authorUid
+        && request.resource.data.kind in ['ringkasan', 'buku', 'artikel']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.blocks is list
+        && request.resource.data.published is bool;
+
+      allow delete: if signedIn()
+        && (resource.data.authorUid == request.auth.uid || isAdmin());
+    }
+
+    // Artikel resmi/CMS. Hanya admin, publik hanya yang published.
+    match /articles/{articleId} {
+      allow read: if resource.data.published == true || isAdmin();
+
+      allow create: if isAdmin()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.blocks is list
+        && request.resource.data.blocks.size() >= 1
+        && request.resource.data.published is bool;
+
+      allow update: if isAdmin()
+        && request.resource.data.authorUid == resource.data.authorUid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.blocks is list
+        && request.resource.data.published is bool;
+
+      allow delete: if isAdmin();
     }
   }
 }

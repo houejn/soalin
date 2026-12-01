@@ -1,7 +1,5 @@
 import {
   addDoc,
-  arrayRemove,
-  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -19,14 +17,19 @@ import {
   type DocumentData,
 } from "firebase/firestore";
 import { requireDb } from "./firebase";
+import { createAvatarDataUrl } from "./avatar";
 import type {
+  Article,
   Attempt,
+  ContentBlock,
   Exam,
+  ExamMode,
+  Message,
+  Post,
   ProfileInput,
   PublicQuestion,
   QuestionKey,
   ReviewItem,
-  Role,
   Subject,
   UserProfile,
 } from "../types";
@@ -37,42 +40,53 @@ import {
 
 export class HandleTakenError extends Error {
   constructor() {
-    super("ID/username tersebut sudah dipakai. Pilih yang lain.");
+    super("ID tersebut sudah dipakai. Coba tiga angka lain.");
     this.name = "HandleTakenError";
   }
 }
 
-const RESERVED_HANDLES = new Set([
-  "admin",
-  "api",
-  "cari",
-  "masuk",
-  "daftar",
-  "keluar",
-  "pengaturan",
-  "profil",
-  "soalin",
-  "ujian",
-  "hasil",
-  "u",
-]);
-
 export function normalizeHandle(value: string) {
   return String(value || "")
-    .trim()
     .toLowerCase()
-    .replace(/\s+/g, "-");
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 6);
 }
 
 export function validateHandle(value: string): string {
   const handle = normalizeHandle(value);
-  if (!/^[a-z0-9][a-z0-9_-]{2,23}$/.test(handle)) {
-    return "ID harus 3–24 karakter, diawali huruf/angka, dan hanya berisi huruf kecil, angka, tanda hubung, atau garis bawah.";
-  }
-  if (RESERVED_HANDLES.has(handle)) {
-    return "ID tersebut dipakai sistem. Pilih ID lain.";
+  if (!/^[a-z]{3}[0-9]{3}$/.test(handle)) {
+    return "ID harus tepat 3 huruf lalu 3 angka, contoh @abc123.";
   }
   return "";
+}
+
+/** ID lama (misalnya `bu-rani`) tetap bisa dicari dan dikirimi pesan,
+ * tetapi pendaftaran baru wajib 3 huruf + 3 angka. */
+export function normalizeLookupHandle(value: string) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, "")
+    .replace(/[^a-z0-9_-]/g, "")
+    .slice(0, 24);
+}
+
+export function validateLookupHandle(value: string): string {
+  const handle = normalizeLookupHandle(value);
+  if (!/^[a-z0-9][a-z0-9_-]{2,23}$/.test(handle)) {
+    return "ID profil tidak valid.";
+  }
+  return "";
+}
+
+export function suggestedHandle(name: string, email: string) {
+  const base = String(name || email.split("@")[0] || "siswa")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z]/g, "")
+    .slice(0, 3)
+    .padEnd(3, "a");
+  return `${base}${Math.floor(100 + Math.random() * 900)}`;
 }
 
 function asString(value: unknown, fallback = "") {
@@ -101,6 +115,7 @@ function asSubjects(value: unknown): Subject[] {
 }
 
 function mapExam(id: string, data: DocumentData): Exam {
+  const subjects = asSubjects(data.subjects);
   return {
     id,
     ownerUid: asString(data.ownerUid),
@@ -109,7 +124,11 @@ function mapExam(id: string, data: DocumentData): Exam {
     title: asString(data.title, "Ujian tanpa judul"),
     titleLower: asString(data.titleLower),
     description: asString(data.description),
-    subjects: asSubjects(data.subjects),
+    mode:
+      data.mode === "grouped" || subjects.length > 1
+        ? "grouped"
+        : "single",
+    subjects,
     questionCount: asNumber(data.questionCount),
     maxScore: asNumber(data.maxScore),
     durationMinutes: asNumber(data.durationMinutes),
@@ -138,12 +157,9 @@ function mapProfile(uid: string, data: DocumentData): UserProfile {
     displayNameLower: asString(
       data.displayNameLower || data.displayName,
     ).toLowerCase(),
-    role: data.role === "examiner" ? "examiner" : "student",
     bio: asString(data.bio),
     photoURL: asString(data.photoURL),
-    friends: Array.isArray(data.friends)
-      ? data.friends.filter((item): item is string => typeof item === "string")
-      : [],
+    isAdmin: data.isAdmin === true,
     stats: {
       attempts: asNumber(stats.attempts),
       totalScore: asNumber(stats.totalScore),
@@ -175,6 +191,12 @@ function mapQuestion(id: string, data: DocumentData): PublicQuestion {
 }
 
 function mapAttempt(id: string, data: DocumentData): Attempt {
+  const status =
+    data.status === "graded"
+      ? "graded"
+      : data.status === "grading"
+        ? "grading"
+        : "in_progress";
   return {
     id,
     studentUid: asString(data.studentUid),
@@ -182,14 +204,14 @@ function mapAttempt(id: string, data: DocumentData): Attempt {
     studentHandle: asString(data.studentHandle),
     examId: asString(data.examId),
     examOwnerUid: asString(data.examOwnerUid),
-    examOwnerName: asString(data.examOwnerName, "Examiner"),
+    examOwnerName: asString(data.examOwnerName, "Pembuat ujian"),
     examOwnerHandle: asString(data.examOwnerHandle),
     examTitle: asString(data.examTitle, "Ujian"),
     subjects: asSubjects(data.subjects),
     questionCount: asNumber(data.questionCount),
     maxScore: asNumber(data.maxScore),
     durationMinutes: asNumber(data.durationMinutes),
-    status: data.status === "graded" ? "graded" : "in_progress",
+    status,
     answers:
       data.answers && typeof data.answers === "object" ? data.answers : {},
     startedAt: data.startedAt || null,
@@ -222,6 +244,58 @@ function mapAttempt(id: string, data: DocumentData): Attempt {
   };
 }
 
+function mapMessage(id: string, data: DocumentData): Message {
+  return {
+    id,
+    senderUid: asString(data.senderUid),
+    senderName: asString(data.senderName, "Pengguna"),
+    senderHandle: asString(data.senderHandle),
+    recipientUid: asString(data.recipientUid),
+    recipientName: asString(data.recipientName, "Pengguna"),
+    recipientHandle: asString(data.recipientHandle),
+    subject: asString(data.subject, "(tanpa subjek)"),
+    body: asString(data.body),
+    createdAt: data.createdAt || null,
+    readAt: data.readAt || null,
+  };
+}
+
+function mapPost(id: string, data: DocumentData): Post {
+  return {
+    id,
+    authorUid: asString(data.authorUid),
+    authorName: asString(data.authorName, "Pengguna"),
+    authorHandle: asString(data.authorHandle),
+    kind:
+      data.kind === "buku"
+        ? "buku"
+        : data.kind === "artikel"
+          ? "artikel"
+          : "ringkasan",
+    title: asString(data.title, "Tanpa judul"),
+    excerpt: asString(data.excerpt),
+    blocks: Array.isArray(data.blocks) ? data.blocks : [],
+    published: data.published === true,
+    createdAt: data.createdAt || null,
+    updatedAt: data.updatedAt || null,
+  };
+}
+
+function mapArticle(id: string, data: DocumentData): Article {
+  return {
+    id,
+    authorUid: asString(data.authorUid),
+    authorName: asString(data.authorName, "Tim Soalin"),
+    authorHandle: asString(data.authorHandle),
+    title: asString(data.title, "Tanpa judul"),
+    excerpt: asString(data.excerpt),
+    blocks: Array.isArray(data.blocks) ? data.blocks : [],
+    published: data.published === true,
+    createdAt: data.createdAt || null,
+    updatedAt: data.updatedAt || null,
+  };
+}
+
 function byNewest<T extends { createdAt?: Timestamp | null }>(items: T[]) {
   return [...items].sort((a, b) => {
     const aTime = a.createdAt?.toMillis?.() || 0;
@@ -229,6 +303,10 @@ function byNewest<T extends { createdAt?: Timestamp | null }>(items: T[]) {
     return bTime - aTime;
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* Profil                                                              */
+/* ------------------------------------------------------------------ */
 
 export async function createProfile(
   uid: string,
@@ -259,15 +337,10 @@ export async function createProfile(
       handleLower: handle,
       displayName,
       displayNameLower: displayName.toLowerCase(),
-      role: input.role as Role,
       bio: input.bio.trim(),
-      photoURL,
-      friends: [],
-      stats: {
-        attempts: 0,
-        totalScore: 0,
-        totalMax: 0,
-      },
+      photoURL: photoURL || createAvatarDataUrl(displayName),
+      isAdmin: false,
+      stats: { attempts: 0, totalScore: 0, totalMax: 0 },
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -291,7 +364,7 @@ export async function getProfileByHandle(
   handleInput: string,
 ): Promise<UserProfile | null> {
   const database = requireDb();
-  const handle = normalizeHandle(handleInput);
+  const handle = normalizeLookupHandle(handleInput);
   if (!handle) return null;
   const handleSnap = await getDoc(doc(database, "handles", handle));
   if (!handleSnap.exists()) return null;
@@ -311,7 +384,6 @@ export async function updateProfile(
   patch: {
     displayName?: string;
     bio?: string;
-    role?: Role;
     photoURL?: string;
   },
 ): Promise<void> {
@@ -329,54 +401,100 @@ export async function updateProfile(
     if (bio.length > 280) throw new Error("Bio maksimal 280 karakter.");
     data.bio = bio;
   }
-  if (patch.role !== undefined) {
-    if (!["examiner", "student"].includes(patch.role)) {
-      throw new Error("Peran tidak valid.");
-    }
-    data.role = patch.role;
-  }
   if (patch.photoURL !== undefined) data.photoURL = patch.photoURL;
   await updateDoc(doc(requireDb(), "users", uid), data);
 }
 
-export async function toggleFriend(
-  uid: string,
-  targetUid: string,
-  add: boolean,
-): Promise<void> {
-  if (uid === targetUid) throw new Error("Tidak bisa menambahkan diri sendiri.");
-  await updateDoc(doc(requireDb(), "users", uid), {
-    friends: add ? arrayUnion(targetUid) : arrayRemove(targetUid),
-    updatedAt: serverTimestamp(),
+/* ------------------------------------------------------------------ */
+/* Pesan / DM                                                          */
+/* ------------------------------------------------------------------ */
+
+export async function sendMessage(
+  sender: UserProfile,
+  recipient: UserProfile,
+  input: { subject: string; body: string },
+): Promise<string> {
+  if (sender.uid === recipient.uid) {
+    throw new Error("Tidak bisa mengirim pesan ke diri sendiri.");
+  }
+  const subject = input.subject.trim();
+  const body = input.body.trim();
+  if (subject.length < 1 || subject.length > 120) {
+    throw new Error("Subjek harus 1–120 karakter.");
+  }
+  if (body.length < 1 || body.length > 5000) {
+    throw new Error("Isi pesan harus 1–5.000 karakter.");
+  }
+  const ref = await addDoc(collection(requireDb(), "messages"), {
+    senderUid: sender.uid,
+    senderName: sender.displayName,
+    senderHandle: sender.handle,
+    recipientUid: recipient.uid,
+    recipientName: recipient.displayName,
+    recipientHandle: recipient.handle,
+    subject,
+    body,
+    createdAt: serverTimestamp(),
+    readAt: null,
+  });
+  return ref.id;
+}
+
+export async function listInbox(uid: string, max = 100): Promise<Message[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "messages"),
+      where("recipientUid", "==", uid),
+      limit(max),
+    ),
+  );
+  return snap.docs
+    .map((item) => mapMessage(item.id, item.data()))
+    .sort((a, b) => {
+      const aTime = a.createdAt?.toMillis?.() || 0;
+      const bTime = b.createdAt?.toMillis?.() || 0;
+      return bTime - aTime;
+    });
+}
+
+export async function listSent(uid: string, max = 100): Promise<Message[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "messages"),
+      where("senderUid", "==", uid),
+      limit(max),
+    ),
+  );
+  return snap.docs
+    .map((item) => mapMessage(item.id, item.data()))
+    .sort((a, b) => {
+      const aTime = a.createdAt?.toMillis?.() || 0;
+      const bTime = b.createdAt?.toMillis?.() || 0;
+      return bTime - aTime;
+    });
+}
+
+export async function getMessage(id: string): Promise<Message | null> {
+  const snap = await getDoc(doc(requireDb(), "messages", id));
+  return snap.exists() ? mapMessage(snap.id, snap.data()) : null;
+}
+
+export async function markMessageRead(id: string): Promise<void> {
+  await updateDoc(doc(requireDb(), "messages", id), {
+    readAt: serverTimestamp(),
   });
 }
 
-export async function getFriends(
-  profile: UserProfile,
-  max = 12,
-): Promise<UserProfile[]> {
-  const ids = profile.friends.filter(Boolean).slice(0, max);
-  if (ids.length === 0) return [];
-  const results = await Promise.all(ids.map((uid) => getProfile(uid)));
-  return results.filter((item): item is UserProfile => Boolean(item));
-}
-
-function makeSubjectId() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return `s_${crypto.randomUUID().slice(0, 8)}`;
-  }
-  return `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-}
-
-export function normalizeSubjectName(value: string) {
-  return String(value || "").replace(/\s+/g, " ").trim();
-}
+/* ------------------------------------------------------------------ */
+/* Ujian                                                               */
+/* ------------------------------------------------------------------ */
 
 export async function createExam(
   profile: UserProfile,
   input: {
     title: string;
     description: string;
+    mode: ExamMode;
     subjectNames: string[];
     durationMinutes: number;
     visibility: "public" | "unlisted";
@@ -391,7 +509,7 @@ export async function createExam(
   }
   const seen = new Set<string>();
   const subjectNames = input.subjectNames
-    .map(normalizeSubjectName)
+    .map((name) => name.replace(/\s+/g, " ").trim())
     .filter((name) => {
       const key = name.toLowerCase();
       if (!name || seen.has(key)) return false;
@@ -399,7 +517,10 @@ export async function createExam(
       return true;
     });
   if (subjectNames.length < 1 || subjectNames.length > MAX_SUBJECTS) {
-    throw new Error(`Isi 1–${MAX_SUBJECTS} mata pelajaran.`);
+    throw new Error(`Isi 1–${MAX_SUBJECTS} mapel.`);
+  }
+  if (input.mode === "single" && subjectNames.length !== 1) {
+    throw new Error("Ujian satu mapel hanya boleh memiliki satu mapel.");
   }
   if (subjectNames.some((name) => name.length < 2 || name.length > 60)) {
     throw new Error("Nama mapel harus 2–60 karakter.");
@@ -409,8 +530,8 @@ export async function createExam(
     throw new Error("Durasi harus 0–300 menit (0 = tanpa batas).");
   }
 
-  const subjects: Subject[] = subjectNames.map((name) => ({
-    id: makeSubjectId(),
+  const subjects: Subject[] = subjectNames.map((name, index) => ({
+    id: `s_${Date.now().toString(36)}_${index}_${Math.random().toString(36).slice(2, 5)}`,
     name,
     questionCount: 0,
   }));
@@ -422,6 +543,7 @@ export async function createExam(
     title,
     titleLower: title.toLowerCase(),
     description: input.description.trim(),
+    mode: input.mode,
     subjects,
     questionCount: 0,
     maxScore: 0,
@@ -448,9 +570,7 @@ export async function listPublicExams(max = 100): Promise<Exam[]> {
       limit(max),
     ),
   );
-  return byNewest(
-    snap.docs.map((item) => mapExam(item.id, item.data())),
-  );
+  return byNewest(snap.docs.map((item) => mapExam(item.id, item.data())));
 }
 
 export async function listOwnedExams(
@@ -464,9 +584,7 @@ export async function listOwnedExams(
       limit(max),
     ),
   );
-  return byNewest(
-    snap.docs.map((item) => mapExam(item.id, item.data())),
-  );
+  return byNewest(snap.docs.map((item) => mapExam(item.id, item.data())));
 }
 
 export async function listQuestions(examId: string): Promise<PublicQuestion[]> {
@@ -497,8 +615,8 @@ export async function addQuestionsToExam(
 
   await runTransaction(database, async (transaction) => {
     const examSnap = await transaction.get(examRef);
-    if (!examSnap.exists()) throw new Error("Ujian tidak ditemukan.");
-    const exam = mapExam(examId, examSnap.data());
+    if (!examSnap.exists) throw new Error("Ujian tidak ditemukan.");
+    const exam = mapExam(examId, examSnap.data()!);
     if (exam.ownerUid !== ownerUid) {
       throw new Error("Hanya pembuat ujian yang dapat menambah soal.");
     }
@@ -516,20 +634,13 @@ export async function addQuestionsToExam(
 
     questions.forEach((question, index) => {
       const questionRef = questionRefs[index];
-      const keyRef = doc(
-        database,
-        "exams",
-        examId,
-        "keys",
-        questionRef.id,
-      );
-      const recorded = {
+      const keyRef = doc(database, "exams", examId, "keys", questionRef.id);
+      transaction.set(questionRef, {
         ...question,
         order: startOrder + index,
         examId,
         createdAt: serverTimestamp(),
-      };
-      transaction.set(questionRef, recorded);
+      });
       transaction.set(keyRef, {
         ...keys[index],
         type: question.type,
@@ -568,17 +679,14 @@ export async function deleteQuestion(
 
   await runTransaction(database, async (transaction) => {
     const examSnap = await transaction.get(examRef);
-    if (!examSnap.exists()) throw new Error("Ujian tidak ditemukan.");
-    const exam = mapExam(examId, examSnap.data());
+    if (!examSnap.exists) throw new Error("Ujian tidak ditemukan.");
+    const exam = mapExam(examId, examSnap.data()!);
     if (exam.ownerUid !== ownerUid) {
       throw new Error("Hanya pembuat ujian yang dapat menghapus soal.");
     }
     const subjects = exam.subjects.map((subject) =>
       subject.id === question.subjectId
-        ? {
-            ...subject,
-            questionCount: Math.max(0, subject.questionCount - 1),
-          }
+        ? { ...subject, questionCount: Math.max(0, subject.questionCount - 1) }
         : subject,
     );
     const typeCounts: Record<string, number> = {
@@ -622,8 +730,8 @@ export async function updateExamSettings(
     throw new Error("Durasi harus 0–300 menit (0 = tanpa batas).");
   }
   const snap = await getDoc(doc(requireDb(), "exams", examId));
-  if (!snap.exists()) throw new Error("Ujian tidak ditemukan.");
-  if (snap.data().ownerUid !== ownerUid) {
+  if (!snap.exists) throw new Error("Ujian tidak ditemukan.");
+  if (snap.data()!.ownerUid !== ownerUid) {
     throw new Error("Hanya pembuat ujian yang dapat mengubah pengaturan.");
   }
   await updateDoc(doc(requireDb(), "exams", examId), {
@@ -641,7 +749,7 @@ export async function addSubject(
   ownerUid: string,
   nameInput: string,
 ): Promise<void> {
-  const name = normalizeSubjectName(nameInput);
+  const name = nameInput.replace(/\s+/g, " ").trim();
   if (name.length < 2 || name.length > 60) {
     throw new Error("Nama mapel harus 2–60 karakter.");
   }
@@ -649,23 +757,27 @@ export async function addSubject(
   const examRef = doc(database, "exams", examId);
   await runTransaction(database, async (transaction) => {
     const snap = await transaction.get(examRef);
-    if (!snap.exists()) throw new Error("Ujian tidak ditemukan.");
-    const exam = mapExam(examId, snap.data());
+    if (!snap.exists) throw new Error("Ujian tidak ditemukan.");
+    const exam = mapExam(examId, snap.data()!);
     if (exam.ownerUid !== ownerUid) {
       throw new Error("Hanya pembuat ujian yang dapat menambah mapel.");
     }
     if (exam.subjects.length >= MAX_SUBJECTS) {
       throw new Error(`Maksimal ${MAX_SUBJECTS} mapel per ujian.`);
     }
-    if (
-      exam.subjects.some(
-        (subject) => subject.name.toLowerCase() === name.toLowerCase(),
-      )
-    ) {
+    if (exam.subjects.some((subject) => subject.name.toLowerCase() === name.toLowerCase())) {
       throw new Error("Mapel dengan nama tersebut sudah ada.");
     }
     transaction.update(examRef, {
-      subjects: [...exam.subjects, { id: makeSubjectId(), name, questionCount: 0 }],
+      mode: "grouped",
+      subjects: [
+        ...exam.subjects,
+        {
+          id: `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          name,
+          questionCount: 0,
+        },
+      ],
       updatedAt: serverTimestamp(),
     });
   });
@@ -680,8 +792,8 @@ export async function removeSubject(
   const examRef = doc(database, "exams", examId);
   await runTransaction(database, async (transaction) => {
     const snap = await transaction.get(examRef);
-    if (!snap.exists()) throw new Error("Ujian tidak ditemukan.");
-    const exam = mapExam(examId, snap.data());
+    if (!snap.exists) throw new Error("Ujian tidak ditemukan.");
+    const exam = mapExam(examId, snap.data()!);
     if (exam.ownerUid !== ownerUid) {
       throw new Error("Hanya pembuat ujian yang dapat menghapus mapel.");
     }
@@ -693,8 +805,12 @@ export async function removeSubject(
     if (target.questionCount > 0) {
       throw new Error("Mapel masih memiliki soal. Hapus soalnya terlebih dahulu.");
     }
+    const subjects = exam.subjects.filter(
+      (subject) => subject.id !== subjectId,
+    );
     transaction.update(examRef, {
-      subjects: exam.subjects.filter((subject) => subject.id !== subjectId),
+      subjects,
+      mode: subjects.length > 1 ? "grouped" : "single",
       updatedAt: serverTimestamp(),
     });
   });
@@ -707,8 +823,8 @@ export async function deleteExam(
   const database = requireDb();
   const examRef = doc(database, "exams", examId);
   const snap = await getDoc(examRef);
-  if (!snap.exists()) return;
-  if (snap.data().ownerUid !== ownerUid) {
+  if (!snap.exists) return;
+  if (snap.data()!.ownerUid !== ownerUid) {
     throw new Error("Hanya pembuat ujian yang dapat menghapus ujian.");
   }
 
@@ -728,6 +844,10 @@ export async function deleteExam(
     await batch.commit();
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Attempt                                                             */
+/* ------------------------------------------------------------------ */
 
 export async function startAttempt(
   exam: Exam,
@@ -824,15 +944,189 @@ export async function listAttemptReview(
   return snap.docs.map((item) => item.data() as ReviewItem);
 }
 
-export async function getQuestionKeys(
-  examId: string,
-): Promise<Record<string, QuestionKey>> {
-  const snap = await getDocs(
-    collection(requireDb(), "exams", examId, "keys"),
-  );
-  const result: Record<string, QuestionKey> = {};
-  snap.docs.forEach((item) => {
-    result[item.id] = item.data() as QuestionKey;
+/* ------------------------------------------------------------------ */
+/* Tulisan & rangkuman pengguna                                        */
+/* ------------------------------------------------------------------ */
+
+export async function createPost(
+  profile: UserProfile,
+  input: {
+    kind: Post["kind"];
+    title: string;
+    excerpt: string;
+    blocks: ContentBlock[];
+    published: boolean;
+  },
+): Promise<string> {
+  const title = input.title.trim();
+  if (title.length < 3 || title.length > 140) {
+    throw new Error("Judul harus 3–140 karakter.");
+  }
+  if (!input.blocks.length) {
+    throw new Error("Tambahkan minimal satu blok konten.");
+  }
+  const ref = await addDoc(collection(requireDb(), "posts"), {
+    authorUid: profile.uid,
+    authorName: profile.displayName,
+    authorHandle: profile.handle,
+    kind: input.kind,
+    title,
+    excerpt: input.excerpt.trim().slice(0, 300),
+    blocks: input.blocks,
+    published: input.published,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   });
-  return result;
+  return ref.id;
 }
+
+export async function updatePost(
+  post: Post,
+  input: {
+    title: string;
+    excerpt: string;
+    blocks: ContentBlock[];
+    published: boolean;
+  },
+): Promise<void> {
+  const title = input.title.trim();
+  if (title.length < 3 || title.length > 140) {
+    throw new Error("Judul harus 3–140 karakter.");
+  }
+  if (!input.blocks.length) {
+    throw new Error("Tambahkan minimal satu blok konten.");
+  }
+  await updateDoc(doc(requireDb(), "posts", post.id), {
+    title,
+    excerpt: input.excerpt.trim().slice(0, 300),
+    blocks: input.blocks,
+    published: input.published,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deletePost(postId: string): Promise<void> {
+  await deleteDoc(doc(requireDb(), "posts", postId));
+}
+
+export async function getPost(postId: string): Promise<Post | null> {
+  const snap = await getDoc(doc(requireDb(), "posts", postId));
+  return snap.exists() ? mapPost(snap.id, snap.data()) : null;
+}
+
+export async function listUserPosts(
+  authorUid: string,
+  max = 60,
+): Promise<Post[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "posts"),
+      where("authorUid", "==", authorUid),
+      limit(max),
+    ),
+  );
+  return byNewest(snap.docs.map((item) => mapPost(item.id, item.data())));
+}
+
+export async function listUserPublicPosts(
+  authorUid: string,
+  max = 100,
+): Promise<Post[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "posts"),
+      where("published", "==", true),
+      limit(max),
+    ),
+  );
+  return byNewest(
+    snap.docs
+      .map((item) => mapPost(item.id, item.data()))
+      .filter((post) => post.authorUid === authorUid),
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Artikel CMS (admin)                                                 */
+/* ------------------------------------------------------------------ */
+
+export async function createArticle(
+  profile: UserProfile,
+  input: {
+    title: string;
+    excerpt: string;
+    blocks: ContentBlock[];
+    published: boolean;
+  },
+): Promise<string> {
+  if (!profile.isAdmin) throw new Error("Hanya admin yang dapat menulis artikel.");
+  const title = input.title.trim();
+  if (title.length < 3 || title.length > 140) {
+    throw new Error("Judul artikel harus 3–140 karakter.");
+  }
+  if (!input.blocks.length) {
+    throw new Error("Tambahkan minimal satu blok konten.");
+  }
+  const ref = await addDoc(collection(requireDb(), "articles"), {
+    authorUid: profile.uid,
+    authorName: profile.displayName,
+    authorHandle: profile.handle,
+    title,
+    excerpt: input.excerpt.trim().slice(0, 300),
+    blocks: input.blocks,
+    published: input.published,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return ref.id;
+}
+
+export async function updateArticle(
+  article: Article,
+  input: {
+    title: string;
+    excerpt: string;
+    blocks: ContentBlock[];
+    published: boolean;
+  },
+): Promise<void> {
+  const title = input.title.trim();
+  if (title.length < 3 || title.length > 140) {
+    throw new Error("Judul artikel harus 3–140 karakter.");
+  }
+  await updateDoc(doc(requireDb(), "articles", article.id), {
+    title,
+    excerpt: input.excerpt.trim().slice(0, 300),
+    blocks: input.blocks,
+    published: input.published,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deleteArticle(articleId: string): Promise<void> {
+  await deleteDoc(doc(requireDb(), "articles", articleId));
+}
+
+export async function getArticle(articleId: string): Promise<Article | null> {
+  const snap = await getDoc(doc(requireDb(), "articles", articleId));
+  return snap.exists() ? mapArticle(snap.id, snap.data()) : null;
+}
+
+export async function listPublishedArticles(max = 30): Promise<Article[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "articles"),
+      where("published", "==", true),
+      limit(max),
+    ),
+  );
+  return byNewest(snap.docs.map((item) => mapArticle(item.id, item.data())));
+}
+
+export async function listAllArticles(max = 100): Promise<Article[]> {
+  const snap = await getDocs(
+    query(collection(requireDb(), "articles"), limit(max)),
+  );
+  return byNewest(snap.docs.map((item) => mapArticle(item.id, item.data())));
+}
+

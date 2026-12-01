@@ -1,4 +1,5 @@
 import type { PublicQuestion } from "../types";
+import { RichText } from "./RichText";
 
 function optionLetter(index: number) {
   return String.fromCharCode(65 + index);
@@ -33,7 +34,7 @@ export function AnswerEditor({
               disabled={disabled}
             />
             <span className="option-letter">{optionLetter(index)}</span>
-            <span>{option}</span>
+            <RichText text={option} inline />
           </label>
         ))}
       </fieldset>
@@ -61,7 +62,7 @@ export function AnswerEditor({
               disabled={disabled}
             />
             <span className="option-letter">{optionLetter(index)}</span>
-            <span>{option}</span>
+            <RichText text={option} inline />
           </label>
         ))}
       </fieldset>
@@ -78,7 +79,8 @@ export function AnswerEditor({
         {(question.left || []).map((left, leftIndex) => (
           <label className="matching-row" key={`${name}-${leftIndex}`}>
             <span className="matching-left">
-              <span className="matching-number">{leftIndex + 1}.</span> {left}
+              <span className="matching-number">{leftIndex + 1}.</span>{" "}
+              <RichText text={left} inline />
             </span>
             <span className="matching-arrow" aria-hidden="true">
               →
@@ -144,6 +146,7 @@ export function AnswerEditor({
         <span>Jawaban isian</span>
         <input
           type="text"
+          dir="auto"
           value={typeof value === "string" ? value : ""}
           onChange={(event) => onChange(event.target.value)}
           maxLength={500}
@@ -160,6 +163,7 @@ export function AnswerEditor({
       <span>Jawaban uraian</span>
       <textarea
         rows={7}
+        dir="auto"
         value={text}
         onChange={(event) => onChange(event.target.value)}
         maxLength={4000}

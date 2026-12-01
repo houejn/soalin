@@ -83,10 +83,6 @@ export function truncate(value: string, length = 90) {
   return `${text.slice(0, length - 1)}…`;
 }
 
-export function roleLabel(role: string) {
-  return role === "examiner" ? "Examiner / Guru" : "Murid";
-}
-
 export function timerState(startedAt: Timestamp | null, durationMinutes: number) {
   const start = toDate(startedAt)?.getTime() || Date.now();
   const elapsed = Math.max(0, Math.floor((Date.now() - start) / 1000));

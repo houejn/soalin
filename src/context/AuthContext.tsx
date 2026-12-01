@@ -12,6 +12,7 @@ import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -41,6 +42,8 @@ interface AuthContextValue {
   signInEmail: (email: string, password: string) => Promise<void>;
   signUpEmail: (email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  sendVerificationEmail: () => Promise<void>;
+  reloadUser: () => Promise<void>;
   signOutUser: () => Promise<void>;
   refreshProfile: () => Promise<UserProfile | null>;
 }
@@ -139,11 +142,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUpEmail = useCallback(async (email: string, password: string) => {
     setError("");
-    await createUserWithEmailAndPassword(requireAuth(), email.trim(), password);
+    const credential = await createUserWithEmailAndPassword(
+      requireAuth(),
+      email.trim(),
+      password,
+    );
+    await sendEmailVerification(credential.user).catch(() => {
+      // Verifikasi bisa dikirim ulang dari banner/settings.
+    });
   }, []);
 
   const resetPassword = useCallback(async (email: string) => {
     await sendPasswordResetEmail(requireAuth(), email.trim());
+  }, []);
+
+  const sendVerificationEmail = useCallback(async () => {
+    const current = requireAuth().currentUser;
+    if (!current) throw new Error("Masuk terlebih dahulu.");
+    if (current.emailVerified) return;
+    await sendEmailVerification(current);
+    await current.reload();
+    setUser(requireAuth().currentUser);
+  }, []);
+
+  const reloadUser = useCallback(async () => {
+    const current = requireAuth().currentUser;
+    if (!current) return;
+    await current.reload();
+    setUser(requireAuth().currentUser);
   }, []);
 
   const signOutUser = useCallback(async () => {
@@ -173,6 +199,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInEmail,
       signUpEmail,
       resetPassword,
+      sendVerificationEmail,
+      reloadUser,
       signOutUser,
       refreshProfile,
     }),
@@ -185,6 +213,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInEmail,
       signUpEmail,
       resetPassword,
+      sendVerificationEmail,
+      reloadUser,
       signOutUser,
       refreshProfile,
     ],
