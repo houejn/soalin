@@ -1,37 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import {
-  listOwnedExams,
-  listPublicExams,
-  listStudentAttempts,
-} from "../lib/db";
+import { listOwnedExams, listStudentAttempts } from "../lib/db";
 import { logError } from "../lib/errors";
 import type { Attempt, Exam } from "../types";
-import { EmptyState, ErrorState, Loading, Notice } from "../components/Feedback";
+import { ErrorState, Loading } from "../components/Feedback";
 import { ExamRow } from "../components/ExamRow";
-import { PageHeading } from "../components/PageHeading";
 
 export function HomePage() {
   const { profile } = useAuth();
+  const navigate = useNavigate();
   const [owned, setOwned] = useState<Exam[]>([]);
-  const [publicExams, setPublicExams] = useState<Exam[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     if (!profile) return;
     setLoading(true);
     setError("");
     try {
-      const [ownedItems, availableItems, attemptItems] = await Promise.all([
+      const [ownedItems, attemptItems] = await Promise.all([
         listOwnedExams(profile.uid),
-        listPublicExams(80),
         listStudentAttempts(profile.uid, 60),
       ]);
       setOwned(ownedItems);
-      setPublicExams(availableItems.filter((exam) => exam.ownerUid !== profile.uid));
       setAttempts(attemptItems);
     } catch (loadError) {
       logError("home", loadError);
@@ -47,20 +41,16 @@ export function HomePage() {
     void load();
   }, [load]);
 
-  const latestAttempts = useMemo(() => {
-    const map = new Map<string, Attempt>();
-    for (const attempt of attempts) {
-      const current = map.get(attempt.examId);
-      const currentTime = current?.startedAt?.toMillis?.() || 0;
-      const attemptTime = attempt.startedAt?.toMillis?.() || 0;
-      if (!current || attemptTime > currentTime) map.set(attempt.examId, attempt);
-    }
-    return map;
-  }, [attempts]);
-
   const inProgress = attempts.filter(
     (attempt) => attempt.status === "in_progress",
   );
+
+  function handleSearch(event: FormEvent) {
+    event.preventDefault();
+    const value = query.trim();
+    if (!value) return;
+    navigate(`/cari-soal?q=${encodeURIComponent(value)}`);
+  }
 
   if (!profile) return <Loading />;
   if (loading) return <Loading label="Memuat beranda…" />;
@@ -70,35 +60,33 @@ export function HomePage() {
 
   return (
     <div className="home-page">
-      <PageHeading
-        title={`Halo, ${profile.displayName.split(" ")[0]}.`}
-        subtitle="Pilih satu hal untuk dikerjakan. Detail ada di halaman masing-masing."
-      />
+      <h1 className="home-greeting">Halo, {profile.displayName.split(" ")[0]}.</h1>
 
-      <section className="quick-actions" aria-label="Aksi cepat">
-        <Link className="quick-action" to="/buat-ujian">
-          <span className="quick-action-label">Buat ujian</span>
-          <span className="quick-action-desc">Susun soal dan bagian mapel.</span>
-        </Link>
-        <Link className="quick-action" to="/tulis/baru?kind=ringkasan">
-          <span className="quick-action-label">Tulis rangkuman</span>
-          <span className="quick-action-desc">Teks, gambar, tabel, LaTeX, video.</span>
-        </Link>
-        <Link className="quick-action" to="/pesan">
-          <span className="quick-action-label">Pesan</span>
-          <span className="quick-action-desc">Baca dan kirim pesan ke pengguna.</span>
-        </Link>
-        <Link className="quick-action" to="/artikel">
-          <span className="quick-action-label">Artikel</span>
-          <span className="quick-action-desc">Baca catatan dan pengumuman.</span>
-        </Link>
-      </section>
+      <form className="home-search" onSubmit={handleSearch} role="search">
+        <label className="sr-only" htmlFor="home-exam-search">
+          Cari ujian
+        </label>
+        <input
+          id="home-exam-search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Cari ujian atau mapel…"
+        />
+        <button type="submit" className="button button-primary">
+          Cari
+        </button>
+      </form>
+      <p className="home-search-links">
+        <Link to="/cari-soal">Semua ujian</Link>
+        <Link to="/cari-profil">Cari profil</Link>
+        <Link to="/buat-ujian">Buat ujian</Link>
+      </p>
 
       {inProgress.length > 0 ? (
         <section className="home-section">
           <div className="section-head">
             <h2>Lanjutkan</h2>
-            <span className="muted small">{inProgress.length} belum selesai</span>
           </div>
           <ul className="exam-list minimal">
             {inProgress.slice(0, 4).map((attempt) => (
@@ -124,45 +112,17 @@ export function HomePage() {
           </Link>
         </div>
         {owned.length === 0 ? (
-          <EmptyState title="Belum ada ujian">
-            Buat ujian pertama, lalu tambahkan soal di halaman kelola.
-          </EmptyState>
+          <p className="empty-line">
+            Belum ada ujian. <Link to="/buat-ujian">Buat ujian pertama.</Link>
+          </p>
         ) : (
           <ul className="exam-list">
-            {owned.slice(0, 5).map((exam) => (
+            {owned.slice(0, 6).map((exam) => (
               <ExamRow key={exam.id} exam={exam} owner />
             ))}
           </ul>
         )}
       </section>
-
-      <section className="home-section">
-        <div className="section-head">
-          <h2>Ujian tersedia</h2>
-          <Link className="small" to="/cari">
-            Cari ujian
-          </Link>
-        </div>
-        {publicExams.length === 0 ? (
-          <EmptyState title="Belum ada ujian publik" />
-        ) : (
-          <ul className="exam-list">
-            {publicExams.slice(0, 5).map((exam) => (
-              <ExamRow
-                key={exam.id}
-                exam={exam}
-                attempt={latestAttempts.get(exam.id)}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {owned.length === 0 && publicExams.length === 0 ? (
-        <Notice kind="info" title="Mulai dari sini">
-          Buat ujian atau buka tautan ujian yang dibagikan pengguna lain.
-        </Notice>
-      ) : null}
     </div>
   );
 }

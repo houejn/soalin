@@ -3,14 +3,11 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getExam, listStudentAttempts, startAttempt } from "../lib/db";
 import { friendlyError, logError } from "../lib/errors";
-import {
-  formatDate,
-  formatDurationMinutes,
-  percentage,
-} from "../lib/format";
+import { formatDate, formatDurationMinutes, percentage } from "../lib/format";
 import type { Attempt, Exam } from "../types";
 import { Breadcrumbs } from "../components/Breadcrumbs";
 import { EmptyState, ErrorState, Loading, Notice } from "../components/Feedback";
+import { Modal } from "../components/Modal";
 import { PageHeading } from "../components/PageHeading";
 import { RichText } from "../components/RichText";
 
@@ -24,6 +21,7 @@ export function ExamDetailPage() {
   const [error, setError] = useState("");
   const [startError, setStartError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!profile) return;
@@ -56,6 +54,7 @@ export function ExamDetailPage() {
     if (!exam || !profile) return;
     setBusy(true);
     setStartError("");
+    setConfirmOpen(false);
     try {
       const attemptId = await startAttempt(exam, profile);
       navigate(`/kerjakan/${attemptId}`);
@@ -70,28 +69,35 @@ export function ExamDetailPage() {
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
   if (!exam) return <EmptyState title="Ujian tidak ditemukan" />;
 
+  const startLabel = lastGraded ? "Kerjakan ulang" : "Mulai";
+
   return (
-    <div>
+    <div className="exam-detail">
       <Breadcrumbs
-        items={[
-          { label: "Beranda", to: "/" },
-          { label: exam.title },
-        ]}
+        items={[{ label: "Beranda", to: "/" }, { label: exam.title }]}
       />
       <PageHeading
         title={exam.title}
         subtitle={
           <>
-            {exam.ownerName} · {exam.questionCount} soal · {exam.maxScore} poin
+            {exam.ownerHandle ? (
+              <Link to={`/u/${exam.ownerHandle}`}>{exam.ownerName}</Link>
+            ) : (
+              exam.ownerName
+            )}{" "}
+            · {exam.questionCount} soal · {exam.maxScore} poin
             {exam.durationMinutes > 0
               ? ` · ${formatDurationMinutes(exam.durationMinutes)}`
-              : " · tanpa batas waktu"}
+              : ""}
           </>
         }
         actions={
           isOwner ? (
             <>
-              <Link className="button button-primary" to={`/ujian/${exam.id}/tambah-soal`}>
+              <Link
+                className="button button-primary"
+                to={`/ujian/${exam.id}/tambah-soal`}
+              >
                 Tambah soal
               </Link>
               <Link className="button" to={`/ujian/${exam.id}/kelola`}>
@@ -99,21 +105,20 @@ export function ExamDetailPage() {
               </Link>
             </>
           ) : inProgress ? (
-            <Link className="button button-primary" to={`/kerjakan/${inProgress.id}`}>
+            <Link
+              className="button button-primary"
+              to={`/kerjakan/${inProgress.id}`}
+            >
               Lanjutkan
             </Link>
           ) : (
             <button
               type="button"
               className="button button-primary"
-              onClick={handleStart}
+              onClick={() => setConfirmOpen(true)}
               disabled={busy || exam.questionCount === 0}
             >
-              {busy
-                ? "Menyiapkan…"
-                : lastGraded
-                  ? "Kerjakan ulang"
-                  : "Mulai ujian"}
+              {startLabel}
             </button>
           )
         }
@@ -121,108 +126,57 @@ export function ExamDetailPage() {
 
       {startError ? <Notice kind="error">{startError}</Notice> : null}
 
-      <div className="detail-layout">
-        <article className="detail-main">
-          <section className="detail-section">
-            <h2>Petunjuk</h2>
-            <div className="content-text">
-              {exam.description ? (
-                <RichText text={exam.description} />
-              ) : (
-                <p className="muted">
-                  Kerjakan seluruh soal. Jawaban isian dan uraian dinilai AI
-                  berdasarkan jawaban acuan dan rubrik.
-                </p>
-              )}
-            </div>
-          </section>
+      <article className="detail-main">
+        {exam.description ? (
+          <div className="content-text exam-description">
+            <RichText text={exam.description} />
+          </div>
+        ) : null}
 
-          <section className="detail-section">
-            <div className="section-head">
-              <h2>Bagian</h2>
-              <span className="muted small">
-                {exam.mode === "grouped"
-                  ? `${exam.subjects.length} bagian`
-                  : "satu mapel"}
-              </span>
-            </div>
-            <div className="section-list">
-              {exam.subjects.map((subject, index) => (
-                <div className="section-row" key={subject.id}>
-                  <span className="section-index">{index + 1}</span>
-                  <span>{subject.name}</span>
-                  <span className="muted small">{subject.questionCount} soal</span>
-                </div>
-              ))}
-            </div>
-            <p className="muted small">
-              Setiap bagian berisi satu mapel. Soal tidak tercampur antar bagian.
-            </p>
-          </section>
-
-          {lastGraded ? (
-            <section className="detail-section">
-              <h2>Hasil terakhir</h2>
-              <p>
-                {lastGraded.score}/{lastGraded.maxScore} (
-                {percentage(lastGraded.score || 0, lastGraded.maxScore)}%) ·{" "}
-                {formatDate(lastGraded.gradedAt)}
-              </p>
-              <Link className="button button-small" to={`/hasil/${lastGraded.id}`}>
-                Lihat pembahasan
-              </Link>
-            </section>
-          ) : null}
-
-          <p className="muted small">
-            Dibuat {formatDate(exam.createdAt)}
-            {exam.visibility === "unlisted" ? " · tautan saja" : ""}
+        {lastGraded ? (
+          <p className="exam-last-score">
+            Hasil terakhir: {lastGraded.score}/{lastGraded.maxScore} (
+            {percentage(lastGraded.score || 0, lastGraded.maxScore)}%) ·{" "}
+            <Link to={`/hasil/${lastGraded.id}`}>Lihat pembahasan</Link>
           </p>
-        </article>
+        ) : null}
 
-        <aside className="detail-aside">
-          {!isOwner ? (
-            <>
-              {inProgress ? (
-                <Link className="button button-primary button-block" to={`/kerjakan/${inProgress.id}`}>
-                  Lanjutkan ujian
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  className="button button-primary button-block"
-                  onClick={handleStart}
-                  disabled={busy || exam.questionCount === 0}
-                >
-                  {busy ? "Menyiapkan…" : "Mulai sekarang"}
-                </button>
-              )}
-              <p className="small muted">
-                Waktu mulai dihitung saat tombol ditekan. Jawaban disimpan
-                otomatis.
-              </p>
-            </>
-          ) : (
-            <>
-              <Link className="button button-primary button-block" to={`/ujian/${exam.id}/kelola`}>
-                Buka halaman kelola
-              </Link>
-              <p className="small muted">
-                Tambahkan soal, atur bagian, dan lihat hasil.
-              </p>
-            </>
-          )}
-          <button
-            type="button"
-            className="button button-block button-small"
-            onClick={() => {
-              void navigator.clipboard?.writeText(window.location.href);
-            }}
-          >
-            Salin tautan
-          </button>
-        </aside>
-      </div>
+        <p className="muted small exam-created">
+          Dibuat {formatDate(exam.createdAt)}
+          {exam.visibility === "unlisted" ? " · tautan saja" : ""}
+        </p>
+      </article>
+
+      <Modal
+        open={confirmOpen}
+        title="Mulai mengerjakan?"
+        onClose={() => {
+          if (!busy) setConfirmOpen(false);
+        }}
+        footer={
+          <>
+            <button
+              type="button"
+              className="button"
+              onClick={() => setConfirmOpen(false)}
+              disabled={busy}
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => void handleStart()}
+              disabled={busy}
+            >
+              {busy ? "Menyiapkan…" : "Mulai"}
+            </button>
+          </>
+        }
+      >
+        <p>Waktu mulai berjalan setelah kamu menekan mulai.</p>
+        <p className="muted small">Jawaban tersimpan otomatis.</p>
+      </Modal>
     </div>
   );
 }

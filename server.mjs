@@ -15,6 +15,7 @@ for (const file of [".env.local", ".env"]) {
 const { createServer: createViteServer } = await import("vite");
 const { default: gradeHandler } = await import("./api/grade.js");
 const { default: healthHandler } = await import("./api/health.js");
+const { default: loginHandler } = await import("./api/login.js");
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -33,6 +34,10 @@ const server = createServer(async (req, res) => {
     }
     if (url.pathname === "/api/health") {
       await healthHandler(req, res);
+      return;
+    }
+    if (url.pathname === "/api/login") {
+      await loginHandler(req, res);
       return;
     }
     if (url.pathname.startsWith("/api/")) {

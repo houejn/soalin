@@ -1,16 +1,5 @@
-import {
-  useEffect,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import {
-  Link,
-  NavLink,
-  Outlet,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { listInbox } from "../lib/db";
 import { EmailVerificationNotice } from "./EmailVerificationNotice";
@@ -20,12 +9,11 @@ export function Layout({ children }: { children?: ReactNode }) {
   const { profile, signOutUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [query, setQuery] = useState("");
   const [unread, setUnread] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (location.pathname === "/cari") setQuery(params.get("q") || "");
+    setMenuOpen(false);
   }, [location.pathname, location.search]);
 
   useEffect(() => {
@@ -47,14 +35,22 @@ export function Layout({ children }: { children?: ReactNode }) {
     };
   }, [profile]);
 
-  function handleSearch(event: FormEvent) {
-    event.preventDefault();
-    const value = query.trim();
-    if (!value) return;
-    navigate(`/cari?q=${encodeURIComponent(value)}`);
-  }
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
 
   async function handleSignOut() {
+    setMenuOpen(false);
     await signOutUser();
     navigate("/", { replace: true });
   }
@@ -70,55 +66,21 @@ export function Layout({ children }: { children?: ReactNode }) {
             Soalin
           </Link>
 
-          <form className="app-search" onSubmit={handleSearch} role="search">
-            <label className="sr-only" htmlFor="global-search">
-              Cari ujian atau profil
-            </label>
-            <input
-              id="global-search"
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cari ujian atau profil…"
-            />
-            <button type="submit" className="button button-small">
-              Cari
-            </button>
-          </form>
-
-          <nav className="app-nav" aria-label="Navigasi utama">
-            <NavLink to="/" end>
-              Beranda
-            </NavLink>
-            <NavLink to="/tulis">Tulis</NavLink>
-            <NavLink to="/pesan" className="messages-link">
-              Pesan
-              {unread > 0 ? <span className="nav-badge">{unread}</span> : null}
-            </NavLink>
-            {profile?.isAdmin ? <NavLink to="/admin">Admin</NavLink> : null}
-          </nav>
-
           {profile ? (
-            <details className="account-menu">
-              <summary aria-label="Menu akun">
-                <UserAvatar
-                  name={profile.displayName}
-                  photoURL={profile.photoURL}
-                  size="sm"
-                />
-              </summary>
-              <div className="account-popover">
-                <div className="account-summary">
-                  <strong>{profile.displayName}</strong>
-                  <span className="muted small">@{profile.handle}</span>
-                </div>
-                <Link to={`/u/${profile.handle}`}>Profil</Link>
-                <Link to="/pengaturan">Pengaturan</Link>
-                <button type="button" onClick={handleSignOut}>
-                  Keluar
-                </button>
-              </div>
-            </details>
+            <button
+              type="button"
+              className="profile-trigger"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Buka profil dan menu"
+              aria-expanded={menuOpen}
+            >
+              <UserAvatar
+                name={profile.displayName}
+                photoURL={profile.photoURL}
+                size="md"
+              />
+              {unread > 0 ? <span className="profile-dot" /> : null}
+            </button>
           ) : null}
         </div>
       </header>
@@ -126,6 +88,66 @@ export function Layout({ children }: { children?: ReactNode }) {
       <div className="app-subheader">
         <EmailVerificationNotice compact />
       </div>
+
+      {profile && menuOpen ? (
+        <div
+          className="profile-drawer-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setMenuOpen(false);
+          }}
+        >
+          <aside
+            className="profile-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Profil dan menu"
+          >
+            <div className="drawer-head">
+              <span>Akun</span>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => setMenuOpen(false)}
+              >
+                Tutup
+              </button>
+            </div>
+
+            <Link className="drawer-profile" to={`/u/${profile.handle}`}>
+              <UserAvatar
+                name={profile.displayName}
+                photoURL={profile.photoURL}
+                size="lg"
+              />
+              <span>
+                <strong>{profile.displayName}</strong>
+                <small>@{profile.handle}</small>
+              </span>
+            </Link>
+
+            <nav className="drawer-nav" aria-label="Menu pengguna">
+              <Link to="/buat-ujian">Buat ujian</Link>
+              <Link to="/cari-soal">Cari ujian</Link>
+              <Link to="/cari-profil">Cari profil</Link>
+              <Link to="/tulis">Tulisan</Link>
+              <Link to="/pesan" className="drawer-messages">
+                Pesan
+                {unread > 0 ? <span className="nav-badge">{unread}</span> : null}
+              </Link>
+              <Link to="/artikel">Artikel</Link>
+              {profile.isAdmin ? <Link to="/admin">Admin</Link> : null}
+            </nav>
+
+            <div className="drawer-foot">
+              <Link to="/pengaturan">Pengaturan</Link>
+              <button type="button" className="link-button" onClick={handleSignOut}>
+                Keluar
+              </button>
+            </div>
+          </aside>
+        </div>
+      ) : null}
 
       <main id="main" className="container page">
         {children ?? <Outlet />}
@@ -135,10 +157,7 @@ export function Layout({ children }: { children?: ReactNode }) {
         <div className="app-footer-inner">
           <span>Soalin</span>
           <span className="footer-links">
-            <a href="/#tentang">Tentang</a>
-            <a href="/#panduan">Panduan</a>
             <Link to="/artikel">Artikel</Link>
-            <Link to="/pengaturan">Pengaturan</Link>
           </span>
         </div>
       </footer>

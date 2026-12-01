@@ -6,6 +6,7 @@ import {
   createPost,
   getArticle,
   getPost,
+  listClusters,
   updateArticle,
   updatePost,
 } from "../lib/db";
@@ -16,7 +17,13 @@ import {
   newBlock,
 } from "../lib/content";
 import { friendlyError, logError } from "../lib/errors";
-import type { Article, ContentBlock, Post, PostKind } from "../types";
+import type {
+  Article,
+  ContentBlock,
+  Post,
+  PostKind,
+  WritingCluster,
+} from "../types";
 import { ContentEditor } from "../components/ContentEditor";
 import { InlineError, Loading, Notice } from "../components/Feedback";
 import { PageHeading } from "../components/PageHeading";
@@ -33,12 +40,10 @@ export function ContentEditorPage() {
   const [title, setTitle] = useState("");
   const [excerpt, setExcerpt] = useState("");
   const [kind, setKind] = useState<PostKind>(
-    params.get("kind") === "buku"
-      ? "buku"
-      : params.get("kind") === "artikel"
-        ? "artikel"
-        : "ringkasan",
+    params.get("kind") === "artikel" ? "artikel" : "ringkasan",
   );
+  const [clusters, setClusters] = useState<WritingCluster[]>([]);
+  const [clusterId, setClusterId] = useState(params.get("cluster") || "");
   const [published, setPublished] = useState(true);
   const [blocks, setBlocks] = useState<ContentBlock[]>([newBlock("text")]);
   const [existingPost, setExistingPost] = useState<Post | null>(null);
@@ -46,6 +51,19 @@ export function ContentEditorPage() {
   const [loading, setLoading] = useState(Boolean(editingId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!profile || isArticle) return;
+    let active = true;
+    listClusters(profile.uid)
+      .then((items) => {
+        if (active) setClusters(items);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [profile, isArticle, editingId]);
 
   useEffect(() => {
     if (!profile || !editingId) return;
@@ -80,7 +98,8 @@ export function ContentEditorPage() {
           setExistingPost(post);
           setTitle(post.title);
           setExcerpt(post.excerpt);
-          setKind(post.kind);
+          setKind(post.kind === "artikel" ? "artikel" : "ringkasan");
+          setClusterId(post.clusterId || "");
           setBlocks(post.blocks.length ? post.blocks : [newBlock("text")]);
           setPublished(post.published);
         }
@@ -111,6 +130,8 @@ export function ContentEditorPage() {
     }
     setBusy(true);
     try {
+      const clusterName =
+        clusters.find((cluster) => cluster.id === clusterId)?.name || "";
       const payload = {
         title,
         excerpt: excerpt.trim(),
@@ -127,11 +148,16 @@ export function ContentEditorPage() {
           navigate(published ? `/artikel/${id}` : "/admin");
         }
       } else if (existingPost) {
-        await updatePost(existingPost, payload);
-        navigate(published ? `/t/${existingPost.id}` : "/tulis");
+        await updatePost(existingPost, { ...payload, clusterId, clusterName });
+        navigate(`/t/${existingPost.id}`);
       } else {
-        const id = await createPost(profile, { ...payload, kind });
-        navigate(published ? `/t/${id}` : "/tulis");
+        const id = await createPost(profile, {
+          ...payload,
+          kind,
+          clusterId,
+          clusterName,
+        });
+        navigate(`/t/${id}`);
       }
     } catch (saveError) {
       setError(friendlyError(saveError));
@@ -157,11 +183,9 @@ export function ContentEditorPage() {
       : "Artikel baru"
     : existingPost
       ? `Edit ${kindLabel(existingPost.kind)}`
-      : kind === "buku"
-        ? "Buku baru"
-        : kind === "artikel"
-          ? "Artikel baru"
-          : "Rangkuman baru";
+      : kind === "artikel"
+        ? "Artikel baru"
+        : "Rangkuman baru";
 
   return (
     <div>
@@ -170,7 +194,7 @@ export function ContentEditorPage() {
         subtitle={
           isArticle
             ? "Artikel publik untuk halaman depan dan CMS."
-            : "Rangkuman atau buku materi yang dapat dibagikan."
+            : "Rangkuman atau artikel yang dapat dibagikan."
         }
         actions={
           <Link className="button" to={isArticle ? "/admin" : "/tulis"}>
@@ -210,32 +234,38 @@ export function ContentEditorPage() {
               />
             </label>
             {!isArticle ? (
-              <div className="choice-row">
-                <button
-                  type="button"
-                  className={`choice-card${kind === "ringkasan" ? " active" : ""}`}
-                  onClick={() => setKind("ringkasan")}
-                >
-                  <strong>Rangkuman</strong>
-                  <span>Ringkas satu topik atau kumpulan soal.</span>
-                </button>
-                <button
-                  type="button"
-                  className={`choice-card${kind === "buku" ? " active" : ""}`}
-                  onClick={() => setKind("buku")}
-                >
-                  <strong>Buku</strong>
-                  <span>Materi panjang dengan bab dan subjudul.</span>
-                </button>
-                <button
-                  type="button"
-                  className={`choice-card${kind === "artikel" ? " active" : ""}`}
-                  onClick={() => setKind("artikel")}
-                >
-                  <strong>Artikel</strong>
-                  <span>Catatan atau tulisan lepas.</span>
-                </button>
-              </div>
+              <>
+                <div className="choice-row compact">
+                  <button
+                    type="button"
+                    className={`choice-card${kind === "ringkasan" ? " active" : ""}`}
+                    onClick={() => setKind("ringkasan")}
+                  >
+                    <strong>Rangkuman</strong>
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-card${kind === "artikel" ? " active" : ""}`}
+                    onClick={() => setKind("artikel")}
+                  >
+                    <strong>Artikel</strong>
+                  </button>
+                </div>
+                <label className="field">
+                  <span>Sesi</span>
+                  <select
+                    value={clusterId}
+                    onChange={(event) => setClusterId(event.target.value)}
+                  >
+                    <option value="">Tanpa sesi</option>
+                    {clusters.map((cluster) => (
+                      <option value={cluster.id} key={cluster.id}>
+                        {cluster.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
             ) : null}
           </div>
 
@@ -265,24 +295,6 @@ export function ContentEditorPage() {
             </button>
           </div>
         </div>
-
-        <aside className="editor-help">
-          <h2>Bantuan konten</h2>
-          <p className="small muted">
-            Blok teks mendukung LaTeX <code>$...$</code> dan{" "}
-            <code>$$...$$</code>, serta teks Arab dengan arah otomatis.
-          </p>
-          <ul className="plain-list small">
-            <li>Gambar: URL atau unggah gambar kecil (&lt; 180 KB).</li>
-            <li>Tabel: baris pertama header, pisahkan kolom dengan <code>|</code>.</li>
-            <li>YouTube: tempel URL video.</li>
-            <li>PDF: tempel URL dokumen.</li>
-            <li>Konten publik dapat dibagikan dan dicetak.</li>
-          </ul>
-          <Link className="button button-small" to="/format-soal">
-            Format soal
-          </Link>
-        </aside>
       </form>
     </div>
   );

@@ -77,7 +77,6 @@ export function ExamCreateForm({ profile }: { profile: UserProfile }) {
       </div>
 
       <div className="form-section">
-        <h2>Struktur ujian</h2>
         <div className="choice-row">
           <button
             type="button"

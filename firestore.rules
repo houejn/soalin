@@ -161,7 +161,26 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Rangkuman / buku milik pengguna.
+    // Sesi/cluster tulisan milik pengguna.
+    match /clusters/{clusterId} {
+      allow read, delete: if signedIn()
+        && resource.data.ownerUid == request.auth.uid;
+
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 60;
+
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 60;
+    }
+
+    // Rangkuman / tulisan milik pengguna.
     match /posts/{postId} {
       allow read: if resource.data.published == true
         || (signedIn() && resource.data.authorUid == request.auth.uid)

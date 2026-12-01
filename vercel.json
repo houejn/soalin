@@ -11,6 +11,10 @@
     "api/health.js": {
       "maxDuration": 10,
       "memory": 512
+    },
+    "api/login.js": {
+      "maxDuration": 15,
+      "memory": 512
     }
   },
   "rewrites": [

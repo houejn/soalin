@@ -9,20 +9,26 @@ import {
 } from "../lib/db";
 import { friendlyError } from "../lib/errors";
 import type { UserProfile } from "../types";
-import { InlineError, Loading, Notice } from "../components/Feedback";
+import { InlineError, Loading } from "../components/Feedback";
 import { PageHeading } from "../components/PageHeading";
 
 export function ComposeMessagePage() {
   const { profile } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const subjectParam = params.get("subject") || "";
   const [handle, setHandle] = useState(params.get("to") || "");
   const [recipient, setRecipient] = useState<UserProfile | null>(null);
-  const [subject, setSubject] = useState("");
+  const [subject, setSubject] = useState(subjectParam);
   const [body, setBody] = useState("");
+  const replyToId = params.get("replyTo") || "";
   const [loading, setLoading] = useState(Boolean(params.get("to")));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setSubject(subjectParam);
+  }, [subjectParam]);
 
   useEffect(() => {
     const initial = params.get("to");
@@ -82,7 +88,11 @@ export function ComposeMessagePage() {
     }
     setBusy(true);
     try {
-      await sendMessage(profile, recipient, { subject, body });
+      await sendMessage(profile, recipient, {
+        subject,
+        body,
+        replyToId: replyToId || undefined,
+      });
       window.dispatchEvent(new Event("soalin:messages-changed"));
       navigate("/pesan", { replace: true });
     } catch (sendError) {
@@ -97,10 +107,9 @@ export function ComposeMessagePage() {
   return (
     <div>
       <PageHeading
-        title="Tulis pesan"
-        subtitle="Pesan pribadi, bukan chat. Penerima akan melihatnya di kotak masuk."
+        title={replyToId ? "Balas pesan" : "Tulis pesan"}
         actions={
-          <Link className="button" to="/pesan">
+          <Link className="small" to="/pesan">
             Kembali
           </Link>
         }
@@ -177,9 +186,6 @@ export function ComposeMessagePage() {
           </label>
 
           <InlineError>{error}</InlineError>
-          {!recipient && handle && !loading && validateLookupHandle(handle) === "" ? (
-            <Notice kind="info">Klik Cari untuk memastikan penerima.</Notice>
-          ) : null}
 
           <div className="form-actions">
             <button

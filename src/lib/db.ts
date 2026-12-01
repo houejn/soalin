@@ -32,6 +32,7 @@ import type {
   ReviewItem,
   Subject,
   UserProfile,
+  WritingCluster,
 } from "../types";
 import {
   MAX_EXAM_QUESTIONS,
@@ -255,6 +256,7 @@ function mapMessage(id: string, data: DocumentData): Message {
     recipientHandle: asString(data.recipientHandle),
     subject: asString(data.subject, "(tanpa subjek)"),
     body: asString(data.body),
+    replyToId: asString(data.replyToId),
     createdAt: data.createdAt || null,
     readAt: data.readAt || null,
   };
@@ -272,10 +274,23 @@ function mapPost(id: string, data: DocumentData): Post {
         : data.kind === "artikel"
           ? "artikel"
           : "ringkasan",
+    clusterId: asString(data.clusterId),
+    clusterName: asString(data.clusterName),
     title: asString(data.title, "Tanpa judul"),
     excerpt: asString(data.excerpt),
     blocks: Array.isArray(data.blocks) ? data.blocks : [],
     published: data.published === true,
+    createdAt: data.createdAt || null,
+    updatedAt: data.updatedAt || null,
+  };
+}
+
+function mapCluster(id: string, data: DocumentData): WritingCluster {
+  return {
+    id,
+    ownerUid: asString(data.ownerUid),
+    name: asString(data.name, "Sesi tanpa nama"),
+    description: asString(data.description),
     createdAt: data.createdAt || null,
     updatedAt: data.updatedAt || null,
   };
@@ -412,7 +427,7 @@ export async function updateProfile(
 export async function sendMessage(
   sender: UserProfile,
   recipient: UserProfile,
-  input: { subject: string; body: string },
+  input: { subject: string; body: string; replyToId?: string },
 ): Promise<string> {
   if (sender.uid === recipient.uid) {
     throw new Error("Tidak bisa mengirim pesan ke diri sendiri.");
@@ -434,6 +449,7 @@ export async function sendMessage(
     recipientHandle: recipient.handle,
     subject,
     body,
+    replyToId: input.replyToId || "",
     createdAt: serverTimestamp(),
     readAt: null,
   });
@@ -948,10 +964,50 @@ export async function listAttemptReview(
 /* Tulisan & rangkuman pengguna                                        */
 /* ------------------------------------------------------------------ */
 
+export async function createCluster(
+  profile: UserProfile,
+  nameInput: string,
+): Promise<string> {
+  const name = nameInput.replace(/\s+/g, " ").trim();
+  if (name.length < 2 || name.length > 60) {
+    throw new Error("Nama sesi harus 2–60 karakter.");
+  }
+  const ref = await addDoc(collection(requireDb(), "clusters"), {
+    ownerUid: profile.uid,
+    name,
+    description: "",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return ref.id;
+}
+
+export async function listClusters(
+  ownerUid: string,
+  max = 40,
+): Promise<WritingCluster[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "clusters"),
+      where("ownerUid", "==", ownerUid),
+      limit(max),
+    ),
+  );
+  return snap.docs
+    .map((item) => mapCluster(item.id, item.data()))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function deleteCluster(clusterId: string): Promise<void> {
+  await deleteDoc(doc(requireDb(), "clusters", clusterId));
+}
+
 export async function createPost(
   profile: UserProfile,
   input: {
     kind: Post["kind"];
+    clusterId?: string;
+    clusterName?: string;
     title: string;
     excerpt: string;
     blocks: ContentBlock[];
@@ -970,6 +1026,8 @@ export async function createPost(
     authorName: profile.displayName,
     authorHandle: profile.handle,
     kind: input.kind,
+    clusterId: input.clusterId || "",
+    clusterName: input.clusterName || "",
     title,
     excerpt: input.excerpt.trim().slice(0, 300),
     blocks: input.blocks,
@@ -983,6 +1041,8 @@ export async function createPost(
 export async function updatePost(
   post: Post,
   input: {
+    clusterId?: string;
+    clusterName?: string;
     title: string;
     excerpt: string;
     blocks: ContentBlock[];
@@ -997,6 +1057,8 @@ export async function updatePost(
     throw new Error("Tambahkan minimal satu blok konten.");
   }
   await updateDoc(doc(requireDb(), "posts", post.id), {
+    clusterId: input.clusterId || "",
+    clusterName: input.clusterName || "",
     title,
     excerpt: input.excerpt.trim().slice(0, 300),
     blocks: input.blocks,

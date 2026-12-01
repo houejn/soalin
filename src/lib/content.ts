@@ -77,7 +77,13 @@ export function blockPlainText(block: ContentBlock): string {
 }
 
 export function blocksPlainText(blocks: ContentBlock[]): string {
-  return blocks.map(blockPlainText).filter(Boolean).join(" ").trim();
+  return blocks
+    .map(blockPlainText)
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\${1,2}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function buildExcerpt(blocks: ContentBlock[], max = 180) {

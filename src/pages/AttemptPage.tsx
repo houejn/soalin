@@ -7,14 +7,15 @@ import {
 } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getAttempt, getExam, listQuestions, saveAttemptAnswers } from "../lib/db";
+import {
+  getAttempt,
+  getExam,
+  listQuestions,
+  saveAttemptAnswers,
+} from "../lib/db";
 import { ApiError, requestGrade } from "../lib/api";
 import { friendlyError, logError } from "../lib/errors";
-import {
-  formatDate,
-  formatSeconds,
-  toDate,
-} from "../lib/format";
+import { formatDate, formatSeconds, toDate } from "../lib/format";
 import {
   isQuestionAnswered,
   normalizeAnswer,
@@ -23,11 +24,7 @@ import { getTypeLabel } from "../../shared/question-types.js";
 import type { Attempt, Exam, PublicQuestion } from "../types";
 import { AnswerEditor } from "../components/AnswerEditor";
 import { RichText } from "../components/RichText";
-import {
-  ErrorState,
-  Loading,
-  Notice,
-} from "../components/Feedback";
+import { ErrorState, Loading, Notice } from "../components/Feedback";
 import { Modal } from "../components/Modal";
 import { TypeBadge } from "../components/TypeBadge";
 
@@ -45,11 +42,7 @@ function sanitizeAnswers(
     if (question.type === "multiple_choice_complex") {
       if (!Array.isArray(value) || value.length === 0) continue;
     } else if (question.type === "matching") {
-      if (
-        !value ||
-        typeof value !== "object" ||
-        Object.keys(value).length === 0
-      ) {
+      if (!value || typeof value !== "object" || Object.keys(value).length === 0) {
         continue;
       }
     } else if (question.type === "true_false") {
@@ -70,6 +63,7 @@ export function AttemptPage() {
   const [exam, setExam] = useState<Exam | null>(null);
   const [questions, setQuestions] = useState<PublicQuestion[]>([]);
   const [answers, setAnswers] = useState<Answers>({});
+  const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [grading, setGrading] = useState(false);
@@ -128,9 +122,7 @@ export function AttemptPage() {
       }
       const loadedExam = await getExam(loadedAttempt.examId);
       if (!loadedExam) {
-        setError(
-          "Ujian sudah dihapus oleh pembuatnya. Jawaban tidak dapat dikirim.",
-        );
+        setError("Ujian sudah dihapus oleh pembuatnya. Jawaban tidak dapat dikirim.");
         return;
       }
       const loadedQuestions = await listQuestions(loadedExam.id);
@@ -164,6 +156,10 @@ export function AttemptPage() {
 
       setAnswers(initialAnswers);
       answersRef.current = initialAnswers;
+      const firstUnanswered = loadedQuestions.findIndex(
+        (question) => !isQuestionAnswered(question, initialAnswers[question.id]),
+      );
+      setCurrentIndex(firstUnanswered >= 0 ? firstUnanswered : 0);
       lastSavedRef.current = JSON.stringify(loadedAttempt.answers || {});
       setSaveStatus(usedLocal ? "idle" : "saved");
       hydratedRef.current = true;
@@ -207,56 +203,57 @@ export function AttemptPage() {
       ? Math.round((answeredCount / questions.length) * 100)
       : 0;
 
-  const questionGroups = useMemo(() => {
+  const navGroups = useMemo(() => {
     const groups = new Map<
       string,
-      { name: string; items: Array<{ question: PublicQuestion; index: number }> }
+      { label: string; items: Array<{ question: PublicQuestion; index: number }> }
     >();
     questions.forEach((question, index) => {
-      const key = question.subjectId || question.subjectName;
-      const group = groups.get(key) || {
-        name: question.subjectName,
+      const group = groups.get(question.type) || {
+        label: getTypeLabel(question.type),
         items: [],
       };
       group.items.push({ question, index });
-      groups.set(key, group);
+      groups.set(question.type, group);
     });
     return [...groups.values()];
   }, [questions]);
 
-  const persist = useCallback(async (nextAnswers: Answers) => {
-    if (!hydratedRef.current) return;
-    const sanitized = sanitizeAnswers(
-      questionsRef.current,
-      nextAnswers,
-    );
-    const serialized = JSON.stringify(sanitized);
-    try {
-      localStorage.setItem(
-        `soalin:attempt:${attemptId}`,
-        JSON.stringify({ answers: sanitized, savedAt: Date.now() }),
-      );
-    } catch {
-      // Penyimpanan lokal bisa penuh/diblokir; server tetap menjadi acuan.
-    }
-    if (serialized === lastSavedRef.current) {
-      setSaveStatus("saved");
-      return;
-    }
-    setSaveStatus("saving");
-    saveChainRef.current = saveChainRef.current
-      .catch(() => undefined)
-      .then(() => saveAttemptAnswers(attemptId, sanitized))
-      .then(() => {
-        lastSavedRef.current = serialized;
-        if (mountedRef.current) setSaveStatus("saved");
-      })
-      .catch((saveError) => {
-        logError("attempt-save", saveError);
-        if (mountedRef.current) setSaveStatus("error");
-      });
-    await saveChainRef.current;
-  }, [attemptId]);
+  const currentQuestion = questions[currentIndex];
+
+  const persist = useCallback(
+    async (nextAnswers: Answers) => {
+      if (!hydratedRef.current) return;
+      const sanitized = sanitizeAnswers(questionsRef.current, nextAnswers);
+      const serialized = JSON.stringify(sanitized);
+      try {
+        localStorage.setItem(
+          `soalin:attempt:${attemptId}`,
+          JSON.stringify({ answers: sanitized, savedAt: Date.now() }),
+        );
+      } catch {
+        // Penyimpanan lokal bisa penuh/diblokir; server tetap menjadi acuan.
+      }
+      if (serialized === lastSavedRef.current) {
+        setSaveStatus("saved");
+        return;
+      }
+      setSaveStatus("saving");
+      saveChainRef.current = saveChainRef.current
+        .catch(() => undefined)
+        .then(() => saveAttemptAnswers(attemptId, sanitized))
+        .then(() => {
+          lastSavedRef.current = serialized;
+          if (mountedRef.current) setSaveStatus("saved");
+        })
+        .catch((saveError) => {
+          logError("attempt-save", saveError);
+          if (mountedRef.current) setSaveStatus("error");
+        });
+      await saveChainRef.current;
+    },
+    [attemptId],
+  );
 
   const saveNow = useCallback(async () => {
     if (saveTimerRef.current) {
@@ -268,9 +265,7 @@ export function AttemptPage() {
 
   useEffect(() => {
     if (!hydrated || !attempt || attempt.status !== "in_progress") return;
-    const serialized = JSON.stringify(
-      sanitizeAnswers(questions, answers),
-    );
+    const serialized = JSON.stringify(sanitizeAnswers(questions, answers));
     localStorage.setItem(
       `soalin:attempt:${attemptId}`,
       JSON.stringify({ answers: JSON.parse(serialized), savedAt: Date.now() }),
@@ -294,9 +289,7 @@ export function AttemptPage() {
 
   useEffect(() => {
     function handleVisibility() {
-      if (document.visibilityState === "hidden") {
-        void saveNow();
-      }
+      if (document.visibilityState === "hidden") void saveNow();
     }
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
@@ -338,9 +331,7 @@ export function AttemptPage() {
   );
 
   useEffect(() => {
-    if (!hydrated || !timeExpired || autoSubmitRef.current || !attempt) {
-      return;
-    }
+    if (!hydrated || !timeExpired || autoSubmitRef.current || !attempt) return;
     autoSubmitRef.current = true;
     void handleSubmit(true);
   }, [hydrated, timeExpired, attempt, handleSubmit]);
@@ -357,11 +348,10 @@ export function AttemptPage() {
     return () => window.removeEventListener("beforeunload", beforeUnload);
   }, [attempt, timeExpired]);
 
-  function scrollToQuestion(id: string) {
-    document.getElementById(`question-${id}`)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+  function goTo(index: number) {
+    const next = Math.min(Math.max(index, 0), Math.max(questions.length - 1, 0));
+    setCurrentIndex(next);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   if (loading) return <Loading label="Menyiapkan lembar ujian…" />;
@@ -376,207 +366,190 @@ export function AttemptPage() {
     );
   }
   if (!attempt || !exam) return <Loading />;
+  if (!currentQuestion) {
+    return <Notice kind="warning">Ujian ini belum memiliki soal.</Notice>;
+  }
+
+  const answered = isQuestionAnswered(currentQuestion, answers[currentQuestion.id]);
+  const isLast = currentIndex >= questions.length - 1;
+  const timeValue = attempt.durationMinutes > 0 ? remaining : elapsed;
 
   return (
     <div className="attempt-page">
-      <div className="attempt-top panel">
-        <div className="attempt-title">
-          <div>
-            <p className="muted small">
-              {exam.ownerName} · {formatDate(attempt.startedAt)}
-            </p>
-            <h1>{attempt.examTitle}</h1>
-          </div>
-          <div className="attempt-progress">
-            <div className="progress-label">
-              <span>
-                {answeredCount}/{questions.length} soal dijawab
-              </span>
-              <strong>{progress}%</strong>
-            </div>
-            <div className="progress-track">
-              <span
-                className="progress-fill"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-          </div>
+      <header className="attempt-head">
+        <div>
+          <p className="muted small">
+            {exam.ownerHandle ? (
+              <Link to={`/u/${exam.ownerHandle}`}>{exam.ownerName}</Link>
+            ) : (
+              exam.ownerName
+            )}{" "}
+            · {formatDate(attempt.startedAt)}
+          </p>
+          <h1>{attempt.examTitle}</h1>
         </div>
-        <div className="attempt-meta">
-          <span>{questions.length} soal</span>
-          <span>{attempt.maxScore} poin</span>
+        <div className="attempt-head-meta">
           <span>
-            {attempt.durationMinutes > 0
-              ? `${attempt.durationMinutes} menit`
-              : "Tanpa batas waktu"}
+            {answeredCount}/{questions.length} terjawab
           </span>
+          <span>{attempt.maxScore} poin</span>
           <span className={`save-state save-${saveStatus}`}>
             {saveStatus === "saving"
-              ? "Menyimpan draf…"
-              : saveStatus === "saved"
-                ? "Draf tersimpan"
-                : saveStatus === "error"
-                  ? "Draf gagal disimpan"
-                  : "Draf lokal tersimpan"}
+              ? "Menyimpan…"
+              : saveStatus === "error"
+                ? "Gagal menyimpan"
+                : "Tersimpan"}
           </span>
         </div>
+      </header>
+
+      <div className="attempt-status-mobile">
+        <span>
+          {answeredCount}/{questions.length} · {progress}%
+        </span>
+        <strong className={remaining > 0 && remaining < 300 ? "timer-warning" : ""}>
+          {attempt.durationMinutes > 0
+            ? formatSeconds(remaining)
+            : formatSeconds(elapsed)}
+        </strong>
       </div>
 
       {submitError ? (
         <Notice kind="error" title="Penilaian belum berhasil">
           <p>{submitError}</p>
-          <p>
-            Jawabanmu tidak hilang. Periksa koneksi lalu kirim ulang.
-          </p>
           <button
             type="button"
             className="button button-primary button-small"
             onClick={() => void handleSubmit(timeExpired)}
             disabled={grading}
           >
-            {grading ? "Mencoba lagi…" : "Kirim ulang untuk dinilai"}
+            {grading ? "Mencoba lagi…" : "Kirim ulang"}
           </button>
         </Notice>
       ) : null}
 
       {timeExpired ? (
         <Notice kind="warning" title="Waktu habis">
-          Waktu pengerjaan sudah habis. Jawaban tidak dapat diubah lagi.
-          {autoSubmitted
-            ? " Sistem sudah mencoba mengirim jawaban secara otomatis."
-            : ""}
+          Jawaban tidak dapat diubah lagi.
+          {autoSubmitted ? " Jawaban sedang dikirim otomatis." : ""}
         </Notice>
       ) : null}
 
       <div className="attempt-layout">
         <div className="attempt-main">
-          {questionGroups.map((group) => (
-            <section className="attempt-section" key={group.name}>
-              {exam.mode === "grouped" ? (
-                <div className="attempt-section-head">
-                  <h2>{group.name}</h2>
-                  <span className="muted small">{group.items.length} soal</span>
-                </div>
-              ) : null}
-              {group.items.map(({ question, index }) => {
-                const answered = isQuestionAnswered(
-                  question,
-                  answers[question.id],
-                );
-                return (
-                  <article
-                    className={`question-card${answered ? " question-answered" : ""}`}
-                    id={`question-${question.id}`}
-                    key={question.id}
-                  >
-                    <div className="question-head">
-                      <div>
-                        <span className="question-number">Soal {index + 1}</span>
-                        <TypeBadge type={question.type} />
-                        <span className="muted small">
-                          {question.points} poin
-                        </span>
-                      </div>
-                      <span className={`question-state${answered ? " answered" : ""}`}>
-                        {answered ? "Terjawab" : "Belum dijawab"}
-                      </span>
-                    </div>
-                    <div className="question-prompt">
-                      <RichText text={question.prompt} />
-                    </div>
-                    <AnswerEditor
-                      question={question}
-                      value={answers[question.id]}
-                      onChange={(value) => {
-                        if (locked) return;
-                        setAnswers((current) => ({
-                          ...current,
-                          [question.id]: value,
-                        }));
-                      }}
-                      disabled={locked}
-                    />
-                  </article>
-                );
-              })}
-            </section>
-          ))}
-
-          <div className="submit-bar panel">
-            <div>
-              <strong>
-                {answeredCount} dari {questions.length} soal terjawab
-              </strong>
-              <p className="muted small">
-                Setelah dikirim, jawaban akan dinilai dan tidak dapat diubah.
-              </p>
+          <article
+            className={`question-card${answered ? " question-answered" : ""}`}
+          >
+            <div className="question-head">
+              <div>
+                <span className="question-number">
+                  Soal {currentIndex + 1} / {questions.length}
+                </span>
+                <TypeBadge type={currentQuestion.type} />
+                <span className="muted small">{currentQuestion.points} poin</span>
+              </div>
+              <span className={`question-state${answered ? " answered" : ""}`}>
+                {answered ? "Terjawab" : "Belum dijawab"}
+              </span>
             </div>
+            {exam.mode === "grouped" ? (
+              <p className="question-subject">{currentQuestion.subjectName}</p>
+            ) : null}
+            <div className="question-prompt">
+              <RichText text={currentQuestion.prompt} />
+            </div>
+            <AnswerEditor
+              question={currentQuestion}
+              value={answers[currentQuestion.id]}
+              onChange={(value) => {
+                if (locked) return;
+                setAnswers((current) => ({
+                  ...current,
+                  [currentQuestion.id]: value,
+                }));
+              }}
+              disabled={locked}
+            />
+          </article>
+
+          <div className="question-actions">
             <button
               type="button"
-              className="button button-primary"
-              onClick={() => setConfirmOpen(true)}
-              disabled={locked || questions.length === 0}
+              className="button"
+              onClick={() => goTo(currentIndex - 1)}
+              disabled={currentIndex === 0}
             >
-              {grading ? "Menilai…" : "Kirim & nilai"}
+              Sebelumnya
             </button>
+            <span className="muted small">
+              {answeredCount}/{questions.length} terjawab
+            </span>
+            {isLast ? (
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => setConfirmOpen(true)}
+                disabled={locked}
+              >
+                {grading ? "Menilai…" : "Kirim & nilai"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => goTo(currentIndex + 1)}
+              >
+                Berikutnya
+              </button>
+            )}
           </div>
         </div>
 
         <aside className="attempt-side">
-          <div className="side-card timer-card">
-            <h2>{attempt.durationMinutes > 0 ? "Sisa waktu" : "Waktu berjalan"}</h2>
-            <div className={`timer${remaining > 0 && remaining < 300 ? " timer-warning" : ""}`}>
-              {formatSeconds(attempt.durationMinutes > 0 ? remaining : elapsed)}
-            </div>
-            <p className="muted small">
-              Mulai {formatDate(attempt.startedAt)}
-            </p>
+          <div className="attempt-timer-desktop">
+            <span className="muted small">
+              {attempt.durationMinutes > 0 ? "Sisa waktu" : "Waktu"}
+            </span>
+            <strong
+              className={`timer${remaining > 0 && remaining < 300 ? " timer-warning" : ""}`}
+            >
+              {formatSeconds(timeValue)}
+            </strong>
           </div>
 
-          <div className="side-card">
-            <div className="side-card-head">
-              <h2>Navigasi soal</h2>
-              <span className="muted small">{answeredCount} terjawab</span>
-            </div>
-            <div className="question-nav">
-              {questions.map((question, index) => {
-                const answered = isQuestionAnswered(
-                  question,
-                  answers[question.id],
-                );
-                return (
-                  <button
-                    type="button"
-                    key={question.id}
-                    className={answered ? "nav-number answered" : "nav-number"}
-                    onClick={() => scrollToQuestion(question.id)}
-                    aria-label={`Ke soal ${index + 1}${answered ? ", terjawab" : ""}`}
-                  >
-                    {index + 1}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="legend small muted">
-              <span className="legend-box" /> terjawab
-            </p>
-          </div>
-
-          <div className="side-card">
-            <h2>Petunjuk</h2>
-            <ul className="small muted plain-list">
-              <li>Jawaban disimpan otomatis ke server.</li>
-              <li>Soal objektif dinilai dari kunci.</li>
-              <li>Isian dan uraian dinilai AI.</li>
-              <li>Kunci dan pembahasan tampil setelah dikirim.</li>
-            </ul>
+          <div className="nav-scroll">
+            <p className="side-label">Navigasi soal</p>
+            {navGroups.map((group) => (
+              <div className="nav-group" key={group.label}>
+                <span className="nav-group-label">{group.label}</span>
+                <div className="question-nav">
+                  {group.items.map(({ question, index }) => {
+                    const isAnswered = isQuestionAnswered(
+                      question,
+                      answers[question.id],
+                    );
+                    return (
+                      <button
+                        type="button"
+                        key={question.id}
+                        className={`nav-number${isAnswered ? " answered" : ""}${index === currentIndex ? " current" : ""}`}
+                        onClick={() => goTo(index)}
+                        aria-label={`Ke soal ${index + 1}${isAnswered ? ", terjawab" : ""}`}
+                      >
+                        {index + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </aside>
       </div>
 
       <Modal
         open={confirmOpen}
-        title="Kirim jawaban sekarang?"
+        title="Kirim jawaban?"
         onClose={() => setConfirmOpen(false)}
         footer={
           <>
@@ -586,7 +559,7 @@ export function AttemptPage() {
               onClick={() => setConfirmOpen(false)}
               disabled={grading}
             >
-              Periksa lagi
+              Kembali
             </button>
             <button
               type="button"
@@ -600,14 +573,8 @@ export function AttemptPage() {
         }
       >
         <p>
-          {answeredCount} dari {questions.length} soal sudah dijawab.
-          {answeredCount < questions.length
-            ? ` Masih ada ${questions.length - answeredCount} soal kosong yang akan bernilai 0.`
-            : " Semua soal sudah dijawab."}
-        </p>
-        <p className="muted small">
-          Penilaian isian dan uraian dapat memerlukan beberapa detik. Jangan
-          tutup halaman sampai hasil muncul.
+          {answeredCount}/{questions.length} soal terjawab. Jawaban yang kosong
+          bernilai 0.
         </p>
       </Modal>
     </div>

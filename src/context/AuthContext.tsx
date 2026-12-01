@@ -14,6 +14,7 @@ import {
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -21,6 +22,7 @@ import {
 } from "firebase/auth";
 import { auth, firebaseConfigError, requireAuth } from "../lib/firebase";
 import { getProfile } from "../lib/db";
+import { requestUsernameLogin } from "../lib/api";
 import { friendlyError, logError } from "../lib/errors";
 import type { UserProfile } from "../types";
 
@@ -40,6 +42,7 @@ interface AuthContextValue {
   configError: string;
   signInGoogle: () => Promise<void>;
   signInEmail: (email: string, password: string) => Promise<void>;
+  signInWithUsername: (handle: string, password: string) => Promise<void>;
   signUpEmail: (email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   sendVerificationEmail: () => Promise<void>;
@@ -140,6 +143,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signInWithEmailAndPassword(requireAuth(), email.trim(), password);
   }, []);
 
+  const signInWithUsername = useCallback(
+    async (handle: string, password: string) => {
+      setError("");
+      const token = await requestUsernameLogin(handle, password);
+      await signInWithCustomToken(requireAuth(), token);
+    },
+    [],
+  );
+
   const signUpEmail = useCallback(async (email: string, password: string) => {
     setError("");
     const credential = await createUserWithEmailAndPassword(
@@ -197,6 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       configError: firebaseConfigError,
       signInGoogle,
       signInEmail,
+      signInWithUsername,
       signUpEmail,
       resetPassword,
       sendVerificationEmail,
@@ -211,6 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error,
       signInGoogle,
       signInEmail,
+      signInWithUsername,
       signUpEmail,
       resetPassword,
       sendVerificationEmail,

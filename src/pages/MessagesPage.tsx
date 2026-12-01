@@ -2,11 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { listInbox, listSent } from "../lib/db";
-import { formatDateTime, truncate } from "../lib/format";
+import { formatDateTime } from "../lib/format";
 import { friendlyError, logError } from "../lib/errors";
 import type { Message } from "../types";
 import { EmptyState, ErrorState, Loading } from "../components/Feedback";
-import { PageHeading } from "../components/PageHeading";
 
 type Tab = "masuk" | "terkirim";
 
@@ -46,16 +45,13 @@ export function MessagesPage() {
   const unread = messages.filter((message) => !message.readAt).length;
 
   return (
-    <div>
-      <PageHeading
-        title="Pesan"
-        subtitle="Daftar pesan seperti email. Buka satu pesan untuk membaca isinya."
-        actions={
-          <Link className="button button-primary" to="/pesan/baru">
-            Tulis pesan
-          </Link>
-        }
-      />
+    <div className="messages-page">
+      <div className="message-page-head">
+        <h1 className="page-title">Pesan</h1>
+        <Link className="small" to="/pesan/baru">
+          Tulis pesan
+        </Link>
+      </div>
 
       <div className="segmented-control message-tabs">
         <button
@@ -75,18 +71,14 @@ export function MessagesPage() {
       </div>
 
       {messages.length === 0 ? (
-        <EmptyState title={tab === "masuk" ? "Belum ada pesan" : "Belum ada pesan terkirim"}>
-          {tab === "masuk"
-            ? "Pesan dari pengguna lain akan muncul di sini."
-            : "Pesan yang kamu kirim akan tersimpan di sini."}
-        </EmptyState>
+        <EmptyState title={tab === "masuk" ? "Belum ada pesan" : "Belum ada pesan terkirim"} />
       ) : (
         <div className="message-list">
           {messages.map((message) => {
             const person =
               tab === "masuk"
-                ? { name: message.senderName, handle: message.senderHandle }
-                : { name: message.recipientName, handle: message.recipientHandle };
+                ? message.senderHandle
+                : message.recipientHandle;
             return (
               <Link
                 className={`message-row${!message.readAt && tab === "masuk" ? " unread" : ""}`}
@@ -95,11 +87,14 @@ export function MessagesPage() {
               >
                 <span className="message-dot" aria-hidden="true" />
                 <div className="message-main">
-                  <strong>{person.name}</strong>
-                  <span>{message.subject}</span>
-                  <p>{truncate(message.body.replace(/\s+/g, " "), 120)}</p>
+                  <div className="message-top">
+                    <strong>@{person}</strong>
+                    <span className="message-date">
+                      {formatDateTime(message.createdAt)}
+                    </span>
+                  </div>
+                  <span className="message-subject">{message.subject}</span>
                 </div>
-                <span className="message-date">{formatDateTime(message.createdAt)}</span>
               </Link>
             );
           })}

@@ -14,6 +14,8 @@ import { AdminPage } from "./pages/AdminPage";
 import { ArticlesPage } from "./pages/ArticlesPage";
 import { AttemptPage } from "./pages/AttemptPage";
 import { AuthPage } from "./pages/AuthPage";
+import { ExamSearchPage } from "./pages/ExamSearchPage";
+import { ProfileSearchPage } from "./pages/ProfileSearchPage";
 import { ComposeMessagePage } from "./pages/ComposeMessagePage";
 import { ContentEditorPage } from "./pages/ContentEditorPage";
 import { ContentViewPage } from "./pages/ContentViewPage";
@@ -30,7 +32,6 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { ResultPage } from "./pages/ResultPage";
-import { SearchPage } from "./pages/SearchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 function ScrollToTop() {
@@ -178,7 +179,12 @@ export function App() {
         <Route element={<AuthGate />}>
           <Route element={<Layout />}>
             <Route path="/buat-ujian" element={<CreateExamPage />} />
-            <Route path="/cari" element={<SearchPage />} />
+            <Route
+              path="/cari"
+              element={<Navigate to="/cari-soal" replace />}
+            />
+            <Route path="/cari-soal" element={<ExamSearchPage />} />
+            <Route path="/cari-profil" element={<ProfileSearchPage />} />
             <Route path="/tulis" element={<MyContentPage />} />
             <Route path="/tulis/baru" element={<ContentEditorPage />} />
             <Route path="/tulis/:postId/edit" element={<ContentEditorPage />} />

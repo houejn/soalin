@@ -170,6 +170,7 @@ export interface Message {
   recipientHandle: string;
   subject: string;
   body: string;
+  replyToId?: string;
   createdAt: Timestamp | null;
   readAt: Timestamp | null;
 }
@@ -200,12 +201,23 @@ export interface ContentBlock {
   title?: string;
 }
 
+export interface WritingCluster {
+  id: string;
+  ownerUid: string;
+  name: string;
+  description: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
 export interface Post {
   id: string;
   authorUid: string;
   authorName: string;
   authorHandle: string;
   kind: PostKind;
+  clusterId: string;
+  clusterName: string;
   title: string;
   excerpt: string;
   blocks: ContentBlock[];

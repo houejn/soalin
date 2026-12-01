@@ -12,6 +12,7 @@ export function AuthPage() {
     status,
     configError,
     signInEmail,
+    signInWithUsername,
     signUpEmail,
     signInGoogle,
     resetPassword,
@@ -25,7 +26,7 @@ export function AuthPage() {
   const [view, setView] = useState<View>(
     params.get("mode") === "daftar" ? "daftar" : "masuk",
   );
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -53,7 +54,14 @@ export function AuthPage() {
     setError("");
     setMessage("");
 
-    if (!email.trim() || !email.includes("@")) {
+    const raw = identifier.trim();
+    const value = raw.startsWith("@") ? raw.slice(1) : raw;
+    const isEmail = !raw.startsWith("@") && raw.includes("@");
+    if (!value) {
+      setError(view === "masuk" ? "Isi email atau username." : "Isi email.");
+      return;
+    }
+    if (view !== "masuk" && !isEmail) {
       setError("Masukkan alamat email yang valid.");
       return;
     }
@@ -61,10 +69,11 @@ export function AuthPage() {
     if (view === "lupa") {
       setBusy(true);
       try {
-        await resetPassword(email);
-        setMessage(
-          "Tautan atur ulang kata sandi sudah dikirim. Periksa kotak masuk dan folder spam.",
-        );
+        await resetPassword(value);
+        setView("masuk");
+        setPassword("");
+        setConfirm("");
+        setMessage("Tautan reset dikirim. Periksa email.");
       } catch (resetError) {
         setError(friendlyError(resetError));
       } finally {
@@ -84,8 +93,9 @@ export function AuthPage() {
 
     setBusy(true);
     try {
-      if (view === "masuk") await signInEmail(email, password);
-      else await signUpEmail(email, password);
+      if (view === "daftar") await signUpEmail(value, password);
+      else if (isEmail) await signInEmail(value, password);
+      else await signInWithUsername(value, password);
     } catch (submitError) {
       setError(friendlyError(submitError));
     } finally {
@@ -109,45 +119,11 @@ export function AuthPage() {
   return (
     <div className="public-page">
       <PublicHeader />
-      <main className="auth-page">
-        <section className="auth-info">
-          <p className="eyebrow">Akun Soalin</p>
-          <h1>
-            {view === "masuk"
-              ? "Lanjutkan belajar."
-              : view === "daftar"
-                ? "Buat ruang belajar."
-                : "Atur ulang kata sandi."}
-          </h1>
-          <p className="landing-lede">
-            {view === "lupa"
-              ? "Masukkan email akunmu. Kami akan mengirim tautan untuk membuat kata sandi baru."
-              : "Satu akun untuk membuat ujian, mengerjakan asesmen, dan membagikan rangkuman."}
-          </p>
-          <div className="auth-points">
-            <div>
-              <strong>Buat ujian</strong>
-              <span>Atur mapel, soal, dan waktu pengerjaan.</span>
-            </div>
-            <div>
-              <strong>Kerjakan &amp; tinjau</strong>
-              <span>Lihat skor, kunci, dan umpan balik per soal.</span>
-            </div>
-            <div>
-              <strong>Tulis &amp; bagikan</strong>
-              <span>Rangkuman dengan gambar, tabel, LaTeX, video, dan PDF.</span>
-            </div>
-          </div>
-        </section>
-
+      <main className="auth-page auth-page-simple">
         <section className="auth-card">
           {configError ? (
             <Notice kind="error" title="Konfigurasi Firebase belum lengkap">
               <p>{configError}</p>
-              <p>
-                Buka <code>INSTRUCTIONS.md</code>, isi <code>.env.local</code>,
-                lalu jalankan ulang server.
-              </p>
             </Notice>
           ) : (
             <>
@@ -174,24 +150,29 @@ export function AuthPage() {
                 </div>
               ) : null}
 
-              <h2>
-                {view === "masuk"
-                  ? "Selamat datang kembali"
-                  : view === "daftar"
-                    ? "Daftar akun"
-                    : "Lupa kata sandi"}
-              </h2>
+              {view === "lupa" ? (
+                <h1 className="auth-title">Lupa kata sandi</h1>
+              ) : (
+                <h1 className="sr-only">
+                  {view === "masuk" ? "Masuk" : "Daftar"}
+                </h1>
+              )}
 
               <form onSubmit={handleSubmit} className="stack">
                 <label className="field">
-                  <span>Email</span>
+                  <span>{view === "masuk" ? "Email atau username" : "Email"}</span>
                   <input
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="nama@email.com"
+                    type={view === "masuk" ? "text" : "email"}
+                    autoComplete={view === "masuk" ? "username" : "email"}
+                    inputMode={view === "masuk" ? "text" : "email"}
+                    value={identifier}
+                    onChange={(event) => setIdentifier(event.target.value)}
+                    placeholder={
+                      view === "masuk" ? "nama@email.com atau abc123" : "nama@email.com"
+                    }
                     disabled={busy}
+                    autoCapitalize="none"
+                    spellCheck={false}
                     required
                   />
                 </label>
@@ -225,11 +206,6 @@ export function AuthPage() {
                         {showPassword ? "Sembunyikan" : "Lihat"}
                       </button>
                     </div>
-                    <span className="field-hint">
-                      {view === "daftar"
-                        ? "Gunakan minimal 8 karakter."
-                        : "Kata sandi peka huruf besar/kecil."}
-                    </span>
                   </label>
                 ) : null}
 
@@ -264,7 +240,7 @@ export function AuthPage() {
                 ) : null}
 
                 <InlineError>{error}</InlineError>
-                {message ? <Notice kind="success">{message}</Notice> : null}
+                {message ? <p className="form-success">{message}</p> : null}
 
                 <button
                   type="submit"
@@ -300,7 +276,7 @@ export function AuthPage() {
                     className="link-button"
                     onClick={() => switchView("masuk")}
                   >
-                    Kembali ke halaman masuk
+                    Kembali ke masuk
                   </button>
                 </p>
               )}

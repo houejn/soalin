@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ContentBlock, ContentBlockType } from "../types";
 import {
   blockTypeLabel,
@@ -23,6 +23,8 @@ function TableFields({
       <textarea
         rows={5}
         value={text}
+        onFocus={() => document.body.classList.add("editor-focus")}
+        onBlur={() => document.body.classList.remove("editor-focus")}
         onChange={(event) => {
           const nextText = event.target.value;
           setText(nextText);
@@ -42,6 +44,10 @@ export function ContentEditor({
   onChange: (blocks: ContentBlock[]) => void;
 }) {
   const [fileError, setFileError] = useState("");
+
+  useEffect(() => {
+    return () => document.body.classList.remove("editor-focus");
+  }, []);
 
   function update(index: number, block: ContentBlock) {
     const next = [...blocks];
@@ -85,7 +91,22 @@ export function ContentEditor({
   }
 
   return (
-    <div className="content-editor">
+    <div
+      className="content-editor"
+      onFocus={(event) => {
+        if ((event.target as HTMLElement).tagName === "TEXTAREA") {
+          document.body.classList.add("editor-focus");
+        }
+      }}
+      onBlur={(event) => {
+        const container = event.currentTarget;
+        window.setTimeout(() => {
+          if (!container.contains(document.activeElement)) {
+            document.body.classList.remove("editor-focus");
+          }
+        }, 0);
+      }}
+    >
       {blocks.map((block, index) => (
         <section className="block-editor" key={block.id}>
           <div className="block-editor-head">
@@ -158,6 +179,8 @@ export function ContentEditor({
               <textarea
                 rows={5}
                 value={block.text || ""}
+                onFocus={() => document.body.classList.add("editor-focus")}
+                onBlur={() => document.body.classList.remove("editor-focus")}
                 onChange={(event) =>
                   update(index, { ...block, text: event.target.value })
                 }

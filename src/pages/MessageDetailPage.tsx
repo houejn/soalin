@@ -7,7 +7,6 @@ import { formatDateTime } from "../lib/format";
 import { friendlyError, logError } from "../lib/errors";
 import type { Message } from "../types";
 import { EmptyState, ErrorState, Loading } from "../components/Feedback";
-import { PageHeading } from "../components/PageHeading";
 import { RichText } from "../components/RichText";
 
 export function MessageDetailPage() {
@@ -51,61 +50,38 @@ export function MessageDetailPage() {
 
   const incoming = profile?.uid === message.recipientUid;
   const other = incoming
-    ? { name: message.senderName, handle: message.senderHandle }
-    : { name: message.recipientName, handle: message.recipientHandle };
+    ? { handle: message.senderHandle }
+    : { handle: message.recipientHandle };
+
+  const replySubject = /^re:\s*/i.test(message.subject)
+    ? message.subject
+    : `Re: ${message.subject}`;
+  const replyParams = new URLSearchParams({
+    to: other.handle,
+    subject: replySubject,
+    replyTo: message.id,
+  });
 
   return (
-    <div className="message-detail-page">
-      <PageHeading
-        title={message.subject}
-        subtitle={`${incoming ? "Dari" : "Kepada"} ${other.name} · ${formatDateTime(
-          message.createdAt,
-        )}`}
-        actions={
-          <Link className="button" to="/pesan">
-            Kembali
-          </Link>
-        }
-      />
+    <article className="message-detail-page">
+      <header className="message-detail-head">
+        <div>
+          <h1>{message.subject}</h1>
+          <p className="message-detail-meta">
+            <Link to={`/u/${other.handle}`}>@{other.handle}</Link>
+            <span>·</span>
+            <span>{formatDateTime(message.createdAt)}</span>
+          </p>
+        </div>
+        <div className="message-detail-actions">
+          <Link to={`/pesan/baru?${replyParams.toString()}`}>Balas</Link>
+          <Link to={`/u/${other.handle}`}>Profil</Link>
+        </div>
+      </header>
 
-      <article className="message-sheet">
-        <dl className="message-meta">
-          <div>
-            <dt>Dari</dt>
-            <dd>
-              <Link to={`/u/${message.senderHandle}`}>{message.senderName}</Link>{" "}
-              <span className="muted">@{message.senderHandle}</span>
-            </dd>
-          </div>
-          <div>
-            <dt>Kepada</dt>
-            <dd>
-              <Link to={`/u/${message.recipientHandle}`}>
-                {message.recipientName}
-              </Link>{" "}
-              <span className="muted">@{message.recipientHandle}</span>
-            </dd>
-          </div>
-          <div>
-            <dt>Tanggal</dt>
-            <dd>{formatDateTime(message.createdAt)}</dd>
-          </div>
-        </dl>
-        <div className="message-body">
-          <RichText text={message.body} />
-        </div>
-        <div className="form-actions">
-          <Link
-            className="button button-primary"
-            to={`/pesan/baru?to=${other.handle}`}
-          >
-            Balas
-          </Link>
-          <Link className="button" to={`/u/${other.handle}`}>
-            Lihat profil
-          </Link>
-        </div>
-      </article>
-    </div>
+      <div className="message-body">
+        <RichText text={message.body} />
+      </div>
+    </article>
   );
 }

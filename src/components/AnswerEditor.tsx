@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import type { PublicQuestion } from "../types";
+import { Modal } from "./Modal";
 import { RichText } from "./RichText";
 
 function optionLetter(index: number) {
@@ -157,20 +159,80 @@ export function AnswerEditor({
     );
   }
 
-  const text = typeof value === "string" ? value : "";
   return (
-    <label className="field">
-      <span>Jawaban uraian</span>
-      <textarea
-        rows={7}
-        dir="auto"
-        value={text}
-        onChange={(event) => onChange(event.target.value)}
-        maxLength={4000}
-        placeholder="Tulis jawaban lengkap"
+    <EssayAnswer
+      value={typeof value === "string" ? value : ""}
+      onChange={onChange}
+      disabled={disabled}
+    />
+  );
+}
+
+function EssayAnswer({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: unknown) => void;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    if (!open) setDraft(value);
+  }, [value, open]);
+
+  return (
+    <div className="essay-answer">
+      {value ? <p className="answer-preview">{value}</p> : null}
+      <button
+        type="button"
+        className="button button-small"
+        onClick={() => setOpen(true)}
         disabled={disabled}
-      />
-      <span className="field-hint">{text.length}/4000 karakter</span>
-    </label>
+      >
+        {value ? "Ubah jawaban" : "Tulis jawaban"}
+      </button>
+
+      <Modal
+        open={open}
+        title="Jawaban uraian"
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <button
+              type="button"
+              className="button"
+              onClick={() => setOpen(false)}
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => {
+                onChange(draft);
+                setOpen(false);
+              }}
+            >
+              Simpan
+            </button>
+          </>
+        }
+      >
+        <textarea
+          className="essay-modal-input"
+          rows={16}
+          dir="auto"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          maxLength={4000}
+          placeholder="Tulis jawaban lengkap"
+        />
+        <p className="field-hint">{draft.length}/4000 karakter</p>
+      </Modal>
+    </div>
   );
 }

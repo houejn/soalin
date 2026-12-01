@@ -113,6 +113,40 @@ export async function requestGrade(
   return data;
 }
 
+export async function requestUsernameLogin(
+  handle: string,
+  password: string,
+): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  let response: Response;
+  try {
+    response = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ handle, password }),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if ((error as Error)?.name === "AbortError") {
+      throw new ApiError("Login melewati batas waktu. Coba lagi.", 0, "TIMEOUT");
+    }
+    throw new ApiError("Tidak dapat menghubungi server login.", 0, "NETWORK");
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) {
+    const parsed = await parseError(response);
+    throw new ApiError(parsed.message, response.status, parsed.code);
+  }
+  const data = (await response.json()) as { ok?: boolean; token?: string };
+  if (!data?.ok || !data.token) {
+    throw new ApiError("Login belum berhasil. Coba lagi.", 0, "LOGIN_FAILED");
+  }
+  return data.token;
+}
+
 export interface ApiHealth {
   ok: boolean;
   aiConfigured: boolean;
