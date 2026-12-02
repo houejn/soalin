@@ -14,7 +14,6 @@ import { ErrorState, Loading } from "../components/Feedback";
 import { ExamRow } from "../components/ExamRow";
 import {
   BookIcon,
-  CloseIcon,
   EditIcon,
   GroupIcon,
   MessageIcon,
@@ -22,20 +21,9 @@ import {
   SearchIcon,
   UserIcon,
 } from "../components/Icons";
-import { UserAvatar } from "../components/UserAvatar";
-
-const SIDEBAR_LINKS = [
-  { to: "/cari-soal", label: "Temukan soal", icon: SearchIcon },
-  { to: "/cari-profil", label: "Cari profil", icon: UserIcon },
-  { to: "/pesan", label: "Pesan", icon: MessageIcon },
-  { to: "/tulis", label: "Catatan", icon: NoteIcon },
-  { to: "/buat-ujian", label: "Buat soal", icon: EditIcon },
-  { to: "/grup", label: "Grup", icon: GroupIcon },
-  { to: "/materi", label: "Materi", icon: BookIcon },
-];
 
 export function HomePage() {
-  const { profile, signOutUser } = useAuth();
+  const { profile } = useAuth();
   const navigate = useNavigate();
   const [owned, setOwned] = useState<Exam[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
@@ -243,53 +231,7 @@ export function HomePage() {
         </section>
       </div>
 
-      <aside className="home-sidebar" aria-label="Profil dan artikel">
-        <div className="home-sidebar-profile">
-          <UserAvatar
-            name={profile.displayName}
-            photoURL={profile.photoURL}
-            size="lg"
-            shape="square"
-          />
-          <div>
-            <Link to={`/u/${profile.handle}`}>{profile.displayName}</Link>
-            <span className="muted small">@{profile.handle}</span>
-          </div>
-        </div>
-
-        <nav className="home-sidebar-nav">
-          {SIDEBAR_LINKS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link to={item.to} key={item.to}>
-                <Icon size={16} />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-          {profile.isAdmin ? (
-            <Link to="/admin">
-              <BookIcon size={16} />
-              <span>Admin</span>
-            </Link>
-          ) : null}
-          <Link to="/pengaturan">
-            <UserIcon size={16} />
-            <span>Pengaturan</span>
-          </Link>
-          <button
-            type="button"
-            className="sidebar-signout"
-            onClick={async () => {
-              await signOutUser();
-              navigate("/", { replace: true });
-            }}
-          >
-            <CloseIcon size={16} />
-            <span>Keluar</span>
-          </button>
-        </nav>
-
+      <aside className="home-sidebar" aria-label="Artikel by Soalin">
         <section className="sidebar-articles">
           <div className="section-head">
             <h2>Artikel by Soalin</h2>
