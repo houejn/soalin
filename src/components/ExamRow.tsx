@@ -10,11 +10,6 @@ export function ExamRow({
   attempt?: Attempt;
   owner?: boolean;
 }) {
-  const sectionLabel =
-    exam.mode === "grouped"
-      ? `${exam.subjects.length} bagian`
-      : exam.subjects[0]?.name || "1 mapel";
-
   return (
     <li className="exam-row">
       <div className="exam-row-main">
@@ -24,8 +19,9 @@ export function ExamRow({
         <p className="meta-line">
           {owner ? <span>Milikmu</span> : <span>{exam.ownerName}</span>}
           <span>{exam.questionCount} soal</span>
-          <span>{sectionLabel}</span>
-          {exam.visibility === "unlisted" ? <span>Tautan saja</span> : null}
+          {exam.featured ? (
+            <span>{exam.bankType === "single" ? "Soal" : "Koleksi"}</span>
+          ) : null}
         </p>
       </div>
       <div className="exam-row-actions">

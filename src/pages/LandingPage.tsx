@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { PublicFooter, PublicHeader } from "../components/PublicHeader";
+import { PublicHeader } from "../components/PublicHeader";
 import { listPublishedArticles } from "../lib/db";
 import { blocksPlainText } from "../lib/content";
 import { formatDate, truncate } from "../lib/format";
@@ -29,9 +29,9 @@ export function LandingPage() {
 
       <main>
         <section className="landing-intro">
-          <h1>Ujian dan catatan belajar.</h1>
+          <h1>Soal dan catatan belajar.</h1>
           <p className="landing-lede">
-            Buat ujian, kerjakan dengan fokus, dan tulis rangkuman yang bisa
+            Buat soal, kerjakan dengan fokus, dan tulis catatan yang bisa
             dibagikan.
           </p>
           <div className="landing-actions">
@@ -43,7 +43,7 @@ export function LandingPage() {
 
         <section className="landing-points" id="tentang">
           <div id="panduan">
-            <h2>Buat ujian</h2>
+            <h2>Buat soal</h2>
             <p>Satu mapel atau beberapa bagian, dengan soal pilihan ganda sampai uraian.</p>
           </div>
           <div>
@@ -52,11 +52,11 @@ export function LandingPage() {
           </div>
           <div>
             <h2>Tulis</h2>
-            <p>Rangkuman dan artikel dengan tabel, gambar, LaTeX, video, dan PDF.</p>
+            <p>Catatan dengan markdown, tabel, gambar, LaTeX, video, dan PDF.</p>
           </div>
           <div>
             <h2>Bagikan</h2>
-            <p>Bagikan tautan ujian atau tulisan, atau cetak sebagai PDF.</p>
+            <p>Bagikan tautan soal atau catatan, atau cetak sebagai PDF.</p>
           </div>
         </section>
 
@@ -95,8 +95,6 @@ export function LandingPage() {
           </section>
         ) : null}
       </main>
-
-      <PublicFooter />
     </div>
   );
 }

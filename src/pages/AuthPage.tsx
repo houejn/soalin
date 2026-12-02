@@ -3,7 +3,8 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { useAuth } from "../context/AuthContext";
 import { friendlyError } from "../lib/errors";
 import { InlineError, Notice } from "../components/Feedback";
-import { PublicFooter, PublicHeader } from "../components/PublicHeader";
+import { GoogleIcon } from "../components/Icons";
+import { PublicHeader } from "../components/PublicHeader";
 
 type View = "masuk" | "daftar" | "lupa";
 
@@ -262,10 +263,11 @@ export function AuthPage() {
                   <div className="divider"><span>atau</span></div>
                   <button
                     type="button"
-                    className="button button-block"
+                    className="button button-block button-google"
                     onClick={handleGoogle}
                     disabled={busy}
                   >
+                    <GoogleIcon size={17} />
                     Lanjutkan dengan Google
                   </button>
                 </>
@@ -313,7 +315,6 @@ export function AuthPage() {
           </p>
         </section>
       </main>
-      <PublicFooter />
     </div>
   );
 }

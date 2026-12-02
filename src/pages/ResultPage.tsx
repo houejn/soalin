@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
 import { getAttempt, listAttemptReview } from "../lib/db";
 import { friendlyError, logError } from "../lib/errors";
 import {
@@ -18,7 +17,7 @@ import {
   Loading,
   Notice,
 } from "../components/Feedback";
-import { PageHeading } from "../components/PageHeading";
+import { PrintIcon } from "../components/Icons";
 import { ReviewCard } from "../components/ReviewCard";
 
 type Filter = "all" | "correct" | "partial" | "wrong" | "blank";
@@ -33,12 +32,10 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 
 export function ResultPage() {
   const { attemptId = "" } = useParams();
-  const { profile } = useAuth();
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [subject, setSubject] = useState("all");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -75,18 +72,11 @@ export function ResultPage() {
     [attempt],
   );
 
-  const subjectNames = useMemo(
-    () => [...new Set((attempt?.review || []).map((item) => item.subjectName))],
-    [attempt],
-  );
-
   const filtered = useMemo(() => {
-    return indexedReview.filter(({ item }) => {
-      if (filter !== "all" && item.status !== filter) return false;
-      if (subject !== "all" && item.subjectName !== subject) return false;
-      return true;
-    });
-  }, [indexedReview, filter, subject]);
+    return indexedReview.filter(
+      ({ item }) => filter === "all" || item.status === filter,
+    );
+  }, [indexedReview, filter]);
 
   if (loading) return <Loading label="Memuat hasil…" />;
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
@@ -98,21 +88,12 @@ export function ResultPage() {
     );
   }
 
-  const isOwner = profile?.uid === attempt.examOwnerUid;
-  const isStudent = profile?.uid === attempt.studentUid;
-
   if (attempt.status !== "graded") {
     return (
       <div>
-        <PageHeading title={attempt.examTitle} subtitle="Belum dinilai" />
-        <Notice kind="warning" title="Ujian masih berlangsung">
-          Hasil belum tersedia.{" "}
-          {isStudent ? (
-            <Link to={`/kerjakan/${attempt.id}`}>Lanjutkan pengerjaan</Link>
-          ) : (
-            <Link to={`/ujian/${attempt.examId}/kelola`}>Kembali ke kelola</Link>
-          )}
-          .
+        <h1 className="page-title">{attempt.examTitle}</h1>
+        <Notice kind="warning" title="Belum dinilai">
+          <Link to={`/kerjakan/${attempt.id}`}>Lanjutkan pengerjaan</Link>
         </Notice>
       </div>
     );
@@ -129,38 +110,24 @@ export function ResultPage() {
           { label: "Hasil" },
         ]}
       />
-      <PageHeading
-        title="Hasil ujian"
-        subtitle={
-          <>
-            {attempt.examTitle} · {attempt.examOwnerName}
-          </>
-        }
-        actions={
-          <>
-            <button
-              type="button"
-              className="button"
-              onClick={() => window.print()}
-            >
-              Cetak
-            </button>
-            {isStudent ? (
-              <Link className="button" to={`/ujian/${attempt.examId}`}>
-                Kerjakan ulang
-              </Link>
-            ) : null}
-            {isOwner ? (
-              <Link
-                className="button"
-                to={`/ujian/${attempt.examId}/kelola`}
-              >
-                Halaman kelola
-              </Link>
-            ) : null}
-          </>
-        }
-      />
+      <header className="result-hero">
+        <div>
+          <p className="eyebrow">Hasil soal</p>
+          <h1>{attempt.examTitle}</h1>
+          <p className="muted">
+            {attempt.studentName} · {formatDateTime(attempt.gradedAt)}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="icon-button"
+          onClick={() => window.print()}
+          aria-label="Cetak PDF"
+          title="Cetak PDF"
+        >
+          <PrintIcon size={18} />
+        </button>
+      </header>
 
       <div className="score-panel panel">
         <div className="score-hero">
@@ -169,13 +136,6 @@ export function ResultPage() {
             <div className="score-fraction">
               {attempt.score} / {attempt.maxScore} poin
             </div>
-            <p className="muted">
-              {attempt.studentName}{" "}
-              <span>
-                (@{attempt.studentHandle})
-              </span>{" "}
-              · dinilai {formatDateTime(attempt.gradedAt)}
-            </p>
             <p className="score-feedback">{attempt.overallFeedback}</p>
           </div>
         </div>
@@ -208,39 +168,6 @@ export function ResultPage() {
         ) : null}
       </div>
 
-      <section className="panel">
-        <div className="panel-heading">
-          <h2>Nilai per mapel</h2>
-          <span className="panel-hint">
-            {attempt.aiUsed ? "Sebagian dinilai AI" : "Penilaian otomatis"}
-          </span>
-        </div>
-        <div className="panel-body">
-          <table className="table table-compact">
-            <thead>
-              <tr>
-                <th>Mapel</th>
-                <th>Soal</th>
-                <th>Skor</th>
-                <th>Persentase</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(attempt.subjectScores || []).map((item) => (
-                <tr key={item.subjectId}>
-                  <td>{item.subjectName}</td>
-                  <td>{item.questionCount}</td>
-                  <td>
-                    {item.score}/{item.maxScore}
-                  </td>
-                  <td>{item.percentage}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
       <section className="panel review-panel">
         <div className="panel-heading">
           <h2>Pembahasan seluruh soal</h2>
@@ -262,20 +189,6 @@ export function ResultPage() {
                 </button>
               ))}
             </div>
-            <label className="field field-inline">
-              <span>Mapel</span>
-              <select
-                value={subject}
-                onChange={(event) => setSubject(event.target.value)}
-              >
-                <option value="all">Semua mapel</option>
-                {subjectNames.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
 
           {filtered.length === 0 ? (
@@ -291,22 +204,9 @@ export function ResultPage() {
       </section>
 
       <div className="result-footer-actions">
-        <Link className="button" to="/">
+        <Link className="small" to="/">
           Kembali ke beranda
         </Link>
-        {isOwner ? (
-          <Link
-            className="button"
-            to={`/u/${attempt.studentHandle}`}
-          >
-            Profil peserta
-          </Link>
-        ) : null}
-        {isStudent ? (
-          <Link className="button button-primary" to={`/ujian/${attempt.examId}`}>
-            Kerjakan ulang
-          </Link>
-        ) : null}
       </div>
 
       <div className="print-meta">

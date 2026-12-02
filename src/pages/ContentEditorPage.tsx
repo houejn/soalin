@@ -1,29 +1,21 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
   createArticle,
   createPost,
   getArticle,
   getPost,
-  listClusters,
   updateArticle,
   updatePost,
 } from "../lib/db";
 import {
   blockHasContent,
   contentSize,
-  kindLabel,
   newBlock,
 } from "../lib/content";
 import { friendlyError, logError } from "../lib/errors";
-import type {
-  Article,
-  ContentBlock,
-  Post,
-  PostKind,
-  WritingCluster,
-} from "../types";
+import type { Article, ContentBlock, Post } from "../types";
 import { ContentEditor } from "../components/ContentEditor";
 import { InlineError, Loading, Notice } from "../components/Feedback";
 import { PageHeading } from "../components/PageHeading";
@@ -33,17 +25,11 @@ export function ContentEditorPage() {
   const { profile } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
   const isArticle = location.pathname.startsWith("/admin/artikel");
   const editingId = isArticle ? articleId : postId;
 
   const [title, setTitle] = useState("");
   const [excerpt, setExcerpt] = useState("");
-  const [kind, setKind] = useState<PostKind>(
-    params.get("kind") === "artikel" ? "artikel" : "ringkasan",
-  );
-  const [clusters, setClusters] = useState<WritingCluster[]>([]);
-  const [clusterId, setClusterId] = useState(params.get("cluster") || "");
   const [published, setPublished] = useState(true);
   const [blocks, setBlocks] = useState<ContentBlock[]>([newBlock("text")]);
   const [existingPost, setExistingPost] = useState<Post | null>(null);
@@ -51,19 +37,6 @@ export function ContentEditorPage() {
   const [loading, setLoading] = useState(Boolean(editingId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!profile || isArticle) return;
-    let active = true;
-    listClusters(profile.uid)
-      .then((items) => {
-        if (active) setClusters(items);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [profile, isArticle, editingId]);
 
   useEffect(() => {
     if (!profile || !editingId) return;
@@ -75,7 +48,7 @@ export function ContentEditorPage() {
       .then((loaded) => {
         if (!active) return;
         if (!loaded) {
-          setError("Tulisan tidak ditemukan.");
+          setError("Catatan tidak ditemukan.");
           return;
         }
         if (isArticle) {
@@ -92,14 +65,12 @@ export function ContentEditorPage() {
         } else {
           const post = loaded as Post;
           if (post.authorUid !== profile.uid) {
-            setError("Kamu bukan pemilik tulisan ini.");
+            setError("Kamu bukan pemilik catatan ini.");
             return;
           }
           setExistingPost(post);
           setTitle(post.title);
           setExcerpt(post.excerpt);
-          setKind(post.kind === "artikel" ? "artikel" : "ringkasan");
-          setClusterId(post.clusterId || "");
           setBlocks(post.blocks.length ? post.blocks : [newBlock("text")]);
           setPublished(post.published);
         }
@@ -130,8 +101,6 @@ export function ContentEditorPage() {
     }
     setBusy(true);
     try {
-      const clusterName =
-        clusters.find((cluster) => cluster.id === clusterId)?.name || "";
       const payload = {
         title,
         excerpt: excerpt.trim(),
@@ -148,15 +117,10 @@ export function ContentEditorPage() {
           navigate(published ? `/artikel/${id}` : "/admin");
         }
       } else if (existingPost) {
-        await updatePost(existingPost, { ...payload, clusterId, clusterName });
+        await updatePost(existingPost, payload);
         navigate(`/t/${existingPost.id}`);
       } else {
-        const id = await createPost(profile, {
-          ...payload,
-          kind,
-          clusterId,
-          clusterName,
-        });
+        const id = await createPost(profile, { ...payload, kind: "catatan" });
         navigate(`/t/${id}`);
       }
     } catch (saveError) {
@@ -182,20 +146,13 @@ export function ContentEditorPage() {
       ? "Edit artikel"
       : "Artikel baru"
     : existingPost
-      ? `Edit ${kindLabel(existingPost.kind)}`
-      : kind === "artikel"
-        ? "Artikel baru"
-        : "Rangkuman baru";
+      ? "Edit catatan"
+      : "Catatan baru";
 
   return (
-    <div>
+    <div className="content-editor-page">
       <PageHeading
         title={pageTitle}
-        subtitle={
-          isArticle
-            ? "Artikel publik untuk halaman depan dan CMS."
-            : "Rangkuman atau artikel yang dapat dibagikan."
-        }
         actions={
           <Link className="button" to={isArticle ? "/admin" : "/tulis"}>
             Batal
@@ -206,78 +163,34 @@ export function ContentEditorPage() {
 
       <form className="editor-layout" onSubmit={handleSubmit}>
         <div className="editor-main">
-          <div className="form-section">
-            <label className="field">
-              <span>Judul</span>
-              <input
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                maxLength={140}
-                required
-                disabled={busy}
-                placeholder={
-                  isArticle
-                    ? "Contoh: Pembaruan Soalin — Desember"
-                    : "Contoh: Rangkuman Bab 3 — Pecahan"
-                }
-              />
-            </label>
-            <label className="field">
-              <span>Ringkasan singkat</span>
-              <textarea
-                rows={2}
-                value={excerpt}
-                onChange={(event) => setExcerpt(event.target.value)}
-                maxLength={300}
-                disabled={busy}
-                placeholder="Akan tampil di daftar dan halaman depan. Boleh dikosongkan."
-              />
-            </label>
-            {!isArticle ? (
-              <>
-                <div className="choice-row compact">
-                  <button
-                    type="button"
-                    className={`choice-card${kind === "ringkasan" ? " active" : ""}`}
-                    onClick={() => setKind("ringkasan")}
-                  >
-                    <strong>Rangkuman</strong>
-                  </button>
-                  <button
-                    type="button"
-                    className={`choice-card${kind === "artikel" ? " active" : ""}`}
-                    onClick={() => setKind("artikel")}
-                  >
-                    <strong>Artikel</strong>
-                  </button>
-                </div>
-                <label className="field">
-                  <span>Sesi</span>
-                  <select
-                    value={clusterId}
-                    onChange={(event) => setClusterId(event.target.value)}
-                  >
-                    <option value="">Tanpa sesi</option>
-                    {clusters.map((cluster) => (
-                      <option value={cluster.id} key={cluster.id}>
-                        {cluster.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            ) : null}
-          </div>
+          <label className="field">
+            <span>Judul</span>
+            <input
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              maxLength={140}
+              required
+              disabled={busy}
+              placeholder="Judul catatan"
+            />
+          </label>
 
-          <div className="form-section">
-            <div className="section-head">
-              <h2>Konten</h2>
-              <span className="muted small">
-                {Math.round(contentSize(blocks) / 1024)} KB
-              </span>
-            </div>
-            <ContentEditor blocks={blocks} onChange={setBlocks} />
+          <label className="field">
+            <span>Ringkasan (opsional)</span>
+            <textarea
+              rows={2}
+              value={excerpt}
+              onChange={(event) => setExcerpt(event.target.value)}
+              maxLength={300}
+              disabled={busy}
+              placeholder="Ringkasan singkat."
+            />
+          </label>
+
+          <div className="section-head editor-content-head">
+            <span className="small muted">Markdown, LaTeX, gambar, video</span>
           </div>
+          <ContentEditor blocks={blocks} onChange={setBlocks} />
 
           <InlineError>{error}</InlineError>
           <div className="editor-savebar">

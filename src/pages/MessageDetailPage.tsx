@@ -7,6 +7,7 @@ import { formatDateTime } from "../lib/format";
 import { friendlyError, logError } from "../lib/errors";
 import type { Message } from "../types";
 import { EmptyState, ErrorState, Loading } from "../components/Feedback";
+import { ClockIcon, ReplyIcon } from "../components/Icons";
 import { RichText } from "../components/RichText";
 
 export function MessageDetailPage() {
@@ -49,15 +50,14 @@ export function MessageDetailPage() {
   if (!message) return <EmptyState title="Pesan tidak ditemukan" />;
 
   const incoming = profile?.uid === message.recipientUid;
-  const other = incoming
-    ? { handle: message.senderHandle }
-    : { handle: message.recipientHandle };
-
+  const person = incoming
+    ? { name: message.senderName, handle: message.senderHandle }
+    : { name: message.recipientName, handle: message.recipientHandle };
   const replySubject = /^re:\s*/i.test(message.subject)
     ? message.subject
     : `Re: ${message.subject}`;
   const replyParams = new URLSearchParams({
-    to: other.handle,
+    to: person.handle,
     subject: replySubject,
     replyTo: message.id,
   });
@@ -65,18 +65,38 @@ export function MessageDetailPage() {
   return (
     <article className="message-detail-page">
       <header className="message-detail-head">
-        <div>
-          <h1>{message.subject}</h1>
-          <p className="message-detail-meta">
-            <Link to={`/u/${other.handle}`}>@{other.handle}</Link>
-            <span>·</span>
+        <div className="message-meta-stack">
+          <div className="message-meta-line">
+            <span className="message-badge" aria-hidden="true">
+              <ClockIcon size={12} />
+            </span>
             <span>{formatDateTime(message.createdAt)}</span>
-          </p>
+          </div>
+          <div className="message-meta-line">
+            <span className="message-badge" aria-hidden="true">
+              {incoming ? "frm" : "to"}
+            </span>
+            <span>
+              {person.name} @{person.handle}
+            </span>
+          </div>
+          <div className="message-meta-line">
+            <span className="message-badge" aria-hidden="true">
+              sub
+            </span>
+            <strong>{message.subject}</strong>
+          </div>
         </div>
-        <div className="message-detail-actions">
-          <Link to={`/pesan/baru?${replyParams.toString()}`}>Balas</Link>
-          <Link to={`/u/${other.handle}`}>Profil</Link>
-        </div>
+        {incoming ? (
+          <Link
+            className="icon-button"
+            to={`/pesan/baru?${replyParams.toString()}`}
+            aria-label="Balas pesan"
+            title="Balas"
+          >
+            <ReplyIcon size={18} />
+          </Link>
+        ) : null}
       </header>
 
       <div className="message-body">

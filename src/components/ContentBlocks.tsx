@@ -62,6 +62,24 @@ export function ContentBlocks({ blocks }: { blocks: ContentBlock[] }) {
           );
         }
         if (block.type === "text") {
+          const raw = (block.text || "").trim();
+          if (
+            /^https?:\/\/\S+\.(png|jpe?g|gif|webp|avif|svg)(\?\S*)?$/i.test(raw)
+          ) {
+            return (
+              <figure className="content-image" key={block.id}>
+                <img src={raw} alt="" loading="lazy" />
+              </figure>
+            );
+          }
+          if (!/\s/.test(raw) && youtubeId(raw)) {
+            return (
+              <YouTubeBlock
+                block={{ ...block, url: raw, title: block.caption || "" }}
+                key={block.id}
+              />
+            );
+          }
           return (
             <div className="content-text" key={block.id}>
               <RichText text={block.text || ""} />

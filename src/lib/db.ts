@@ -23,7 +23,6 @@ import type {
   Attempt,
   ContentBlock,
   Exam,
-  ExamMode,
   Message,
   Post,
   ProfileInput,
@@ -32,7 +31,6 @@ import type {
   ReviewItem,
   Subject,
   UserProfile,
-  WritingCluster,
 } from "../types";
 import {
   MAX_EXAM_QUESTIONS,
@@ -134,6 +132,8 @@ function mapExam(id: string, data: DocumentData): Exam {
     maxScore: asNumber(data.maxScore),
     durationMinutes: asNumber(data.durationMinutes),
     visibility: data.visibility === "unlisted" ? "unlisted" : "public",
+    featured: data.featured === true,
+    bankType: data.bankType === "single" ? "single" : "playlist",
     typeCounts:
       data.typeCounts && typeof data.typeCounts === "object"
         ? data.typeCounts
@@ -183,6 +183,7 @@ function mapQuestion(id: string, data: DocumentData): PublicQuestion {
     type: data.type,
     subjectId: asString(data.subjectId),
     subjectName: asString(data.subjectName),
+    group: asString(data.group),
     prompt: asString(data.prompt),
     options: Array.isArray(data.options) ? data.options : undefined,
     left: Array.isArray(data.left) ? data.left : undefined,
@@ -269,28 +270,15 @@ function mapPost(id: string, data: DocumentData): Post {
     authorName: asString(data.authorName, "Pengguna"),
     authorHandle: asString(data.authorHandle),
     kind:
-      data.kind === "buku"
-        ? "buku"
-        : data.kind === "artikel"
-          ? "artikel"
-          : "ringkasan",
-    clusterId: asString(data.clusterId),
-    clusterName: asString(data.clusterName),
+      data.kind === "buku" ||
+      data.kind === "artikel" ||
+      data.kind === "ringkasan"
+        ? data.kind
+        : "catatan",
     title: asString(data.title, "Tanpa judul"),
     excerpt: asString(data.excerpt),
     blocks: Array.isArray(data.blocks) ? data.blocks : [],
     published: data.published === true,
-    createdAt: data.createdAt || null,
-    updatedAt: data.updatedAt || null,
-  };
-}
-
-function mapCluster(id: string, data: DocumentData): WritingCluster {
-  return {
-    id,
-    ownerUid: asString(data.ownerUid),
-    name: asString(data.name, "Sesi tanpa nama"),
-    description: asString(data.description),
     createdAt: data.createdAt || null,
     updatedAt: data.updatedAt || null,
   };
@@ -510,8 +498,6 @@ export async function createExam(
   input: {
     title: string;
     description: string;
-    mode: ExamMode;
-    subjectNames: string[];
     durationMinutes: number;
     visibility: "public" | "unlisted";
   },
@@ -523,34 +509,20 @@ export async function createExam(
   if (input.description.length > 500) {
     throw new Error("Deskripsi maksimal 500 karakter.");
   }
-  const seen = new Set<string>();
-  const subjectNames = input.subjectNames
-    .map((name) => name.replace(/\s+/g, " ").trim())
-    .filter((name) => {
-      const key = name.toLowerCase();
-      if (!name || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  if (subjectNames.length < 1 || subjectNames.length > MAX_SUBJECTS) {
-    throw new Error(`Isi 1–${MAX_SUBJECTS} mapel.`);
-  }
-  if (input.mode === "single" && subjectNames.length !== 1) {
-    throw new Error("Ujian satu mapel hanya boleh memiliki satu mapel.");
-  }
-  if (subjectNames.some((name) => name.length < 2 || name.length > 60)) {
-    throw new Error("Nama mapel harus 2–60 karakter.");
-  }
   const duration = Number(input.durationMinutes) || 0;
   if (duration < 0 || duration > 300) {
     throw new Error("Durasi harus 0–300 menit (0 = tanpa batas).");
   }
 
-  const subjects: Subject[] = subjectNames.map((name, index) => ({
-    id: `s_${Date.now().toString(36)}_${index}_${Math.random().toString(36).slice(2, 5)}`,
-    name,
-    questionCount: 0,
-  }));
+  // `subjects` retained as an internal legacy container. The UI no longer
+  // exposes mapel; questions use an optional free-form `group`.
+  const subjects: Subject[] = [
+    {
+      id: `s_${Date.now().toString(36)}_main`,
+      name: "Soal",
+      questionCount: 0,
+    },
+  ];
 
   const ref = await addDoc(collection(requireDb(), "exams"), {
     ownerUid: profile.uid,
@@ -559,18 +531,49 @@ export async function createExam(
     title,
     titleLower: title.toLowerCase(),
     description: input.description.trim(),
-    mode: input.mode,
+    mode: "single",
     subjects,
     questionCount: 0,
     maxScore: 0,
     durationMinutes: duration,
     visibility: input.visibility,
+    featured: false,
+    bankType: "playlist",
     typeCounts: {},
     nextOrder: 1,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
   return ref.id;
+}
+
+export async function listFeaturedExams(max = 60): Promise<Exam[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "exams"),
+      where("featured", "==", true),
+      limit(max),
+    ),
+  );
+  return byNewest(snap.docs.map((item) => mapExam(item.id, item.data())));
+}
+
+export async function listAllExams(max = 100): Promise<Exam[]> {
+  const snap = await getDocs(
+    query(collection(requireDb(), "exams"), limit(max)),
+  );
+  return byNewest(snap.docs.map((item) => mapExam(item.id, item.data())));
+}
+
+export async function setExamFeatured(
+  examId: string,
+  input: { featured: boolean; bankType: "single" | "playlist" },
+): Promise<void> {
+  await updateDoc(doc(requireDb(), "exams", examId), {
+    featured: input.featured,
+    bankType: input.bankType,
+    updatedAt: serverTimestamp(),
+  });
 }
 
 export async function getExam(examId: string): Promise<Exam | null> {
@@ -961,53 +964,13 @@ export async function listAttemptReview(
 }
 
 /* ------------------------------------------------------------------ */
-/* Tulisan & rangkuman pengguna                                        */
+/* Catatan pengguna                                                    */
 /* ------------------------------------------------------------------ */
-
-export async function createCluster(
-  profile: UserProfile,
-  nameInput: string,
-): Promise<string> {
-  const name = nameInput.replace(/\s+/g, " ").trim();
-  if (name.length < 2 || name.length > 60) {
-    throw new Error("Nama sesi harus 2–60 karakter.");
-  }
-  const ref = await addDoc(collection(requireDb(), "clusters"), {
-    ownerUid: profile.uid,
-    name,
-    description: "",
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return ref.id;
-}
-
-export async function listClusters(
-  ownerUid: string,
-  max = 40,
-): Promise<WritingCluster[]> {
-  const snap = await getDocs(
-    query(
-      collection(requireDb(), "clusters"),
-      where("ownerUid", "==", ownerUid),
-      limit(max),
-    ),
-  );
-  return snap.docs
-    .map((item) => mapCluster(item.id, item.data()))
-    .sort((a, b) => a.name.localeCompare(b.name));
-}
-
-export async function deleteCluster(clusterId: string): Promise<void> {
-  await deleteDoc(doc(requireDb(), "clusters", clusterId));
-}
 
 export async function createPost(
   profile: UserProfile,
   input: {
     kind: Post["kind"];
-    clusterId?: string;
-    clusterName?: string;
     title: string;
     excerpt: string;
     blocks: ContentBlock[];
@@ -1026,8 +989,6 @@ export async function createPost(
     authorName: profile.displayName,
     authorHandle: profile.handle,
     kind: input.kind,
-    clusterId: input.clusterId || "",
-    clusterName: input.clusterName || "",
     title,
     excerpt: input.excerpt.trim().slice(0, 300),
     blocks: input.blocks,
@@ -1041,8 +1002,6 @@ export async function createPost(
 export async function updatePost(
   post: Post,
   input: {
-    clusterId?: string;
-    clusterName?: string;
     title: string;
     excerpt: string;
     blocks: ContentBlock[];
@@ -1057,8 +1016,6 @@ export async function updatePost(
     throw new Error("Tambahkan minimal satu blok konten.");
   }
   await updateDoc(doc(requireDb(), "posts", post.id), {
-    clusterId: input.clusterId || "",
-    clusterName: input.clusterName || "",
     title,
     excerpt: input.excerpt.trim().slice(0, 300),
     blocks: input.blocks,

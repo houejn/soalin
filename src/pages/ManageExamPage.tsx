@@ -8,13 +8,11 @@ import {
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
-  addSubject,
   deleteExam,
   deleteQuestion,
   getExam,
   listExaminerAttempts,
   listQuestions,
-  removeSubject,
   updateExamSettings,
 } from "../lib/db";
 import { friendlyError, logError } from "../lib/errors";
@@ -44,7 +42,6 @@ export function ManageExamPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("soal");
-  const [filterSubject, setFilterSubject] = useState("all");
   const [feedback, setFeedback] = useState("");
   const [actionError, setActionError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<PublicQuestion | null>(null);
@@ -55,7 +52,6 @@ export function ManageExamPage() {
   const [description, setDescription] = useState("");
   const [duration, setDuration] = useState("30");
   const [visibility, setVisibility] = useState<"public" | "unlisted">("public");
-  const [newSubject, setNewSubject] = useState("");
 
   const isOwner = Boolean(profile && exam && profile.uid === exam.ownerUid);
 
@@ -95,14 +91,6 @@ export function ManageExamPage() {
     void load();
   }, [load]);
 
-  const filteredQuestions = useMemo(
-    () =>
-      filterSubject === "all"
-        ? questions
-        : questions.filter((question) => question.subjectId === filterSubject),
-    [questions, filterSubject],
-  );
-
   const gradedAttempts = useMemo(
     () => attempts.filter((attempt) => attempt.status === "graded"),
     [attempts],
@@ -125,40 +113,6 @@ export function ManageExamPage() {
       await load(true);
     } catch (saveError) {
       setActionError(friendlyError(saveError));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleAddSubject(event: FormEvent) {
-    event.preventDefault();
-    if (!exam || !profile) return;
-    setBusy(true);
-    setActionError("");
-    setFeedback("");
-    try {
-      await addSubject(exam.id, profile.uid, newSubject);
-      setNewSubject("");
-      setFeedback("Bagian/mapel ditambahkan.");
-      await load(true);
-    } catch (subjectError) {
-      setActionError(friendlyError(subjectError));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleRemoveSubject(subjectId: string) {
-    if (!exam || !profile) return;
-    setBusy(true);
-    setActionError("");
-    setFeedback("");
-    try {
-      await removeSubject(exam.id, profile.uid, subjectId);
-      setFeedback("Bagian/mapel dihapus.");
-      await load(true);
-    } catch (subjectError) {
-      setActionError(friendlyError(subjectError));
     } finally {
       setBusy(false);
     }
@@ -198,13 +152,13 @@ export function ManageExamPage() {
 
   if (loading) return <Loading label="Memuat halaman kelola…" />;
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
-  if (!exam) return <EmptyState title="Ujian tidak ditemukan" />;
+  if (!exam) return <EmptyState title="Soal tidak ditemukan" />;
   if (!profile) return <Loading />;
   if (!isOwner) {
     return (
-      <Notice kind="error" title="Bukan ujianmu">
-        Halaman ini hanya untuk pembuat ujian.{" "}
-        <Link to={`/ujian/${exam.id}`}>Kembali ke ujian</Link>.
+      <Notice kind="error" title="Bukan soalmu">
+        Halaman ini hanya untuk pembuat soal.{" "}
+        <Link to={`/ujian/${exam.id}`}>Kembali ke soal</Link>.
       </Notice>
     );
   }
@@ -258,7 +212,7 @@ export function ManageExamPage() {
           className={tab === "pengaturan" ? "active" : ""}
           onClick={() => setTab("pengaturan")}
         >
-          Bagian &amp; pengaturan
+          Pengaturan
         </button>
         <button
           type="button"
@@ -273,23 +227,10 @@ export function ManageExamPage() {
         <section className="home-section">
           <div className="section-head">
             <h2>Daftar soal</h2>
-            <label className="field field-inline compact-field">
-              <span>Bagian</span>
-              <select
-                value={filterSubject}
-                onChange={(event) => setFilterSubject(event.target.value)}
-              >
-                <option value="all">Semua</option>
-                {exam.subjects.map((subject) => (
-                  <option key={subject.id} value={subject.id}>
-                    {subject.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <span className="muted small">{questions.length}</span>
           </div>
 
-          {filteredQuestions.length === 0 ? (
+          {questions.length === 0 ? (
             <EmptyState title="Belum ada soal">
               Tambahkan soal lewat halaman tambah soal.
             </EmptyState>
@@ -300,20 +241,20 @@ export function ManageExamPage() {
                   <tr>
                     <th>No.</th>
                     <th>Jenis</th>
-                    <th>Bagian</th>
+                    <th>Kelompok</th>
                     <th>Soal</th>
                     <th>Poin</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredQuestions.map((question) => (
+                  {questions.map((question) => (
                     <tr key={question.id}>
                       <td>{question.order}</td>
                       <td>
                         <TypeBadge type={question.type} />
                       </td>
-                      <td>{question.subjectName}</td>
+                      <td>{question.group || "—"}</td>
                       <td>
                         <RichText text={question.prompt} inline />
                       </td>
@@ -339,66 +280,8 @@ export function ManageExamPage() {
       {tab === "pengaturan" ? (
         <div className="settings-layout">
           <section className="form-page">
-            <div className="form-section">
-              <div className="section-head">
-                <h2>Bagian &amp; mapel</h2>
-                <span className="muted small">{exam.subjects.length} bagian</span>
-              </div>
-              <table className="table table-compact">
-                <thead>
-                  <tr>
-                    <th>Bagian / mapel</th>
-                    <th>Soal</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {exam.subjects.map((subject) => (
-                    <tr key={subject.id}>
-                      <td>{subject.name}</td>
-                      <td>{subject.questionCount}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="link-button danger-link"
-                          onClick={() => void handleRemoveSubject(subject.id)}
-                          disabled={busy || subject.questionCount > 0}
-                          title={
-                            subject.questionCount > 0
-                              ? "Hapus soal pada bagian ini terlebih dahulu"
-                              : "Hapus bagian"
-                          }
-                        >
-                          Hapus
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <form className="inline-form" onSubmit={handleAddSubject}>
-                <label className="field">
-                  <span>Tambah bagian/mapel</span>
-                  <input
-                    value={newSubject}
-                    onChange={(event) => setNewSubject(event.target.value)}
-                    placeholder="Contoh: Bahasa Arab"
-                    maxLength={60}
-                    disabled={busy}
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="button button-small"
-                  disabled={busy || !newSubject.trim()}
-                >
-                  Tambah
-                </button>
-              </form>
-            </div>
-
             <form className="form-section stack" onSubmit={handleSettings}>
-              <h2>Pengaturan ujian</h2>
+              <h2>Pengaturan</h2>
               <label className="field">
                 <span>Judul</span>
                 <input
@@ -454,23 +337,17 @@ export function ManageExamPage() {
           </section>
 
           <aside className="help-panel">
-            <h2>Tautan</h2>
-            <p className="small muted">
-              Ujian dapat dibuka lewat tautan ini. jika “Tautan saja”, ujian
-              tidak muncul di daftar publik.
-            </p>
             <button
               type="button"
-              className="button button-small button-block"
+              className="button button-small"
               onClick={() => {
                 void navigator.clipboard?.writeText(
                   `${window.location.origin}/ujian/${exam.id}`,
                 );
               }}
             >
-              Salin tautan ujian
+              Salin tautan
             </button>
-            <p className="small muted">Dibuat {formatDate(exam.createdAt)}.</p>
           </aside>
         </div>
       ) : null}
@@ -485,7 +362,7 @@ export function ManageExamPage() {
           </div>
           {attempts.length === 0 ? (
             <EmptyState title="Belum ada yang mengerjakan">
-              Bagikan tautan ujian. Hasil akan muncul di sini.
+              Bagikan tautan soal. Hasil akan muncul di sini.
             </EmptyState>
           ) : (
             <div className="table-scroll">
@@ -572,7 +449,7 @@ export function ManageExamPage() {
 
       <Modal
         open={deleteExamOpen}
-        title="Hapus ujian?"
+        title="Hapus soal?"
         onClose={() => setDeleteExamOpen(false)}
         footer={
           <>
@@ -590,12 +467,12 @@ export function ManageExamPage() {
               onClick={handleDeleteExam}
               disabled={busy}
             >
-              Hapus ujian
+              Hapus
             </button>
           </>
         }
       >
-        <p>Semua soal dan kunci ujian ini dihapus. Tindakan ini tidak bisa dibatalkan.</p>
+        <p>Semua soal dan kunci dihapus. Tindakan ini tidak bisa dibatalkan.</p>
       </Modal>
     </div>
   );

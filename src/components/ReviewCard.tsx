@@ -1,4 +1,3 @@
-import { statusLabel } from "../../shared/grading.js";
 import type { ReviewItem } from "../types";
 import { RichText } from "./RichText";
 import { ScoreBadge } from "./ScoreBadge";
@@ -20,7 +19,6 @@ export function ReviewCard({
         <div className="review-number">Soal {index + 1}</div>
         <div className="review-tags">
           <TypeBadge type={item.type} />
-          <span className="muted small">{item.subjectName}</span>
           <ScoreBadge
             score={item.score}
             maxScore={item.points}
@@ -66,23 +64,12 @@ export function ReviewCard({
         <p>
           <RichText text={item.feedback || "Belum ada umpan balik."} />
         </p>
-        <p className="muted small">
-          {item.source === "ai"
-            ? "Dinilai AI"
-            : item.source === "objective"
-              ? "Dinilai otomatis dari kunci"
-              : "Tidak dijawab"}{" "}
-          · {statusLabel(item.status)}
-        </p>
       </div>
 
       {item.explanation ? (
-        <div className="review-explanation">
-          <h4>Pembahasan</h4>
-          <p>
-            <RichText text={item.explanation} />
-          </p>
-        </div>
+        <blockquote className="review-explanation">
+          <RichText text={item.explanation} />
+        </blockquote>
       ) : null}
     </article>
   );

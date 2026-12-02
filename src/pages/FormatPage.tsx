@@ -49,15 +49,15 @@ export function FormatPage() {
             </li>
             <li>
               Maksimal {MAX_IMPORT_QUESTIONS} soal per sekali simpan dan{" "}
-              {MAX_EXAM_QUESTIONS} soal per ujian.
+              {MAX_EXAM_QUESTIONS} soal per paket.
             </li>
             <li>
               Poin 1–20 per soal. Jika dihilangkan, poin default mengikuti
               jenis soal.
             </li>
             <li>
-              Kolom <code>type</code> dan <code>subject</code> boleh
-              dihilangkan; form sudah menentukan keduanya.
+              Kolom <code>type</code> boleh dihilangkan; form sudah menentukan
+              jenis soal. Tambahkan <code>group</code> bila perlu.
             </li>
             <li>
               Jangan memakai komentar <code>//</code> atau koma di akhir array.

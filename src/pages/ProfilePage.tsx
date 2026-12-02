@@ -8,13 +8,16 @@ import {
   listUserPosts,
   listUserPublicPosts,
 } from "../lib/db";
-import { blocksPlainText, kindLabel } from "../lib/content";
+import { blocksPlainText } from "../lib/content";
 import { formatDate, percentage, truncate } from "../lib/format";
 import { friendlyError, logError } from "../lib/errors";
 import type { Attempt, Exam, Post, UserProfile } from "../types";
 import { EmptyState, ErrorState, Loading } from "../components/Feedback";
 import { ExamRow } from "../components/ExamRow";
+import { MessageIcon } from "../components/Icons";
 import { UserAvatar } from "../components/UserAvatar";
+
+type Tab = "catatan" | "soal" | "riwayat";
 
 export function ProfilePage() {
   const { handle = "" } = useParams();
@@ -23,6 +26,7 @@ export function ProfilePage() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [tab, setTab] = useState<Tab>("catatan");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -44,7 +48,7 @@ export function ProfilePage() {
       setExams(
         ownProfile
           ? loadedExams
-          : loadedExams.filter((exam) => exam.visibility === "public"),
+          : loadedExams.filter((exam) => exam.featured),
       );
       setPosts(loadedPosts);
       setAttempts(loadedAttempts);
@@ -67,9 +71,7 @@ export function ProfilePage() {
 
   if (loading) return <Loading label="Memuat profil…" />;
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
-  if (!person) {
-    return <EmptyState title="Profil tidak ditemukan" />;
-  }
+  if (!person) return <EmptyState title="Profil tidak ditemukan" />;
 
   return (
     <div className="profile-page">
@@ -88,6 +90,7 @@ export function ProfilePage() {
                 className="profile-dm"
                 to={`/pesan/baru?to=${person.handle}`}
               >
+                <MessageIcon size={18} />
                 Kirim pesan
               </Link>
             ) : null}
@@ -100,86 +103,119 @@ export function ProfilePage() {
         </div>
       </header>
 
-      <div className="profile-under">
-        {isMe ? (
-          <p className="profile-stats">
-            {person.stats.attempts} ujian selesai · {average}% rata-rata ·{" "}
-            {exams.length} ujian dibuat · {posts.length} tulisan
-          </p>
-        ) : null}
-        <span className="profile-links">
-          {isMe ? <Link to="/pengaturan">Pengaturan</Link> : null}
-          {isMe ? <Link to="/tulis">Kelola tulisan</Link> : null}
-        </span>
-      </div>
-
-      <section className="profile-section">
-        <div className="section-head">
-          <h2>Tulisan</h2>
-        </div>
-        {posts.length === 0 ? (
-          <p className="empty-line">Belum ada tulisan publik.</p>
-        ) : (
-          <div className="post-list">
-            {posts.map((post) => (
-              <Link className="post-row" to={`/t/${post.id}`} key={post.id}>
-                <div>
-                  <span className="small-label">
-                    {post.clusterName || kindLabel(post.kind)}
-                  </span>
-                  <h3>{post.title}</h3>
-                  <p className="muted small">
-                    {truncate(
-                      post.excerpt ||
-                        blocksPlainText(post.blocks) ||
-                        "Tanpa ringkasan.",
-                      150,
-                    )}
-                  </p>
-                </div>
-                <span className="muted small">
-                  {formatDate(post.createdAt)}
-                </span>
-              </Link>
-            ))}
+      {isMe ? (
+        <section className="profile-stat-card">
+          <div>
+            <span className="muted small">Rata-rata</span>
+            <strong>{average}%</strong>
           </div>
-        )}
-      </section>
-
-      {exams.length > 0 ? (
-        <section className="profile-section">
-          <div className="section-head">
-            <h2>Ujian</h2>
-            <span className="muted small">{exams.length}</span>
+          <div className="profile-stat-main">
+            <div className="profile-progress">
+              <span style={{ width: `${average}%` }} />
+            </div>
+            <div className="profile-stat-metrics">
+              <span>{person.stats.attempts} selesai</span>
+              <span>{exams.length} soal</span>
+              <span>{posts.length} catatan</span>
+            </div>
           </div>
-          <ul className="exam-list">
-            {exams.slice(0, 6).map((exam) => (
-              <ExamRow key={exam.id} exam={exam} owner={isMe} />
-            ))}
-          </ul>
         </section>
       ) : null}
 
       {isMe ? (
-        <section className="profile-section">
-          <div className="section-head">
-            <h2>Riwayat</h2>
-            <span className="muted small">{attempts.length}</span>
-          </div>
+        <div className="profile-under">
+          <span className="profile-links">
+            <Link to="/pengaturan">Pengaturan</Link>
+            <Link to="/tulis">Kelola catatan</Link>
+          </span>
+        </div>
+      ) : null}
+
+      <nav className="profile-tabs" aria-label="Bagian profil">
+        <button
+          type="button"
+          className={tab === "catatan" ? "active" : ""}
+          onClick={() => setTab("catatan")}
+        >
+          Catatan <span>{posts.length}</span>
+        </button>
+        <button
+          type="button"
+          className={tab === "soal" ? "active" : ""}
+          onClick={() => setTab("soal")}
+        >
+          Soal <span>{exams.length}</span>
+        </button>
+        {isMe ? (
+          <button
+            type="button"
+            className={tab === "riwayat" ? "active" : ""}
+            onClick={() => setTab("riwayat")}
+          >
+            Riwayat <span>{attempts.length}</span>
+          </button>
+        ) : null}
+      </nav>
+
+      {tab === "catatan" ? (
+        <section className="profile-panel">
+          {posts.length === 0 ? (
+            <p className="empty-line">Belum ada catatan.</p>
+          ) : (
+            <div className="post-list">
+              {posts.map((post) => (
+                <Link className="post-row" to={`/t/${post.id}`} key={post.id}>
+                  <div>
+                    <h3>{post.title}</h3>
+                    <p className="muted small">
+                      {truncate(
+                        post.excerpt ||
+                          blocksPlainText(post.blocks) ||
+                          "Tanpa ringkasan.",
+                        150,
+                      )}
+                    </p>
+                  </div>
+                  <span className="muted small">
+                    {formatDate(post.createdAt)}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {tab === "soal" ? (
+        <section className="profile-panel">
+          {exams.length === 0 ? (
+            <p className="empty-line">Belum ada soal.</p>
+          ) : (
+            <ul className="exam-list">
+              {exams.map((exam) => (
+                <ExamRow key={exam.id} exam={exam} owner={isMe} />
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      {isMe && tab === "riwayat" ? (
+        <section className="profile-panel">
           {attempts.length === 0 ? (
             <p className="empty-line">Belum ada riwayat.</p>
           ) : (
             <table className="table table-compact">
               <thead>
                 <tr>
-                  <th>Ujian</th>
+                  <th>Soal</th>
                   <th>Nilai</th>
                   <th>Tanggal</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {attempts.slice(0, 10).map((attempt) => (
+                {attempts.slice(0, 20).map((attempt) => (
                   <tr key={attempt.id}>
                     <td>{truncate(attempt.examTitle, 60)}</td>
                     <td>

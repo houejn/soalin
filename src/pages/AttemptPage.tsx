@@ -15,7 +15,7 @@ import {
 } from "../lib/db";
 import { ApiError, requestGrade } from "../lib/api";
 import { friendlyError, logError } from "../lib/errors";
-import { formatDate, formatSeconds, toDate } from "../lib/format";
+import { formatSeconds, toDate } from "../lib/format";
 import {
   isQuestionAnswered,
   normalizeAnswer,
@@ -108,7 +108,7 @@ export function AttemptPage() {
     try {
       const loadedAttempt = await getAttempt(attemptId);
       if (!loadedAttempt) {
-        setError("Percobaan ujian tidak ditemukan.");
+        setError("Percobaan soal tidak ditemukan.");
         return;
       }
       if (loadedAttempt.studentUid !== profile.uid) {
@@ -122,7 +122,7 @@ export function AttemptPage() {
       }
       const loadedExam = await getExam(loadedAttempt.examId);
       if (!loadedExam) {
-        setError("Ujian sudah dihapus oleh pembuatnya. Jawaban tidak dapat dikirim.");
+        setError("Soal sudah dihapus oleh pembuatnya. Jawaban tidak dapat dikirim.");
         return;
       }
       const loadedQuestions = await listQuestions(loadedExam.id);
@@ -354,7 +354,7 @@ export function AttemptPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  if (loading) return <Loading label="Menyiapkan lembar ujian…" />;
+  if (loading) return <Loading label="Menyiapkan lembar soal…" />;
   if (error) {
     return (
       <div>
@@ -367,7 +367,7 @@ export function AttemptPage() {
   }
   if (!attempt || !exam) return <Loading />;
   if (!currentQuestion) {
-    return <Notice kind="warning">Ujian ini belum memiliki soal.</Notice>;
+    return <Notice kind="warning">Belum ada soal.</Notice>;
   }
 
   const answered = isQuestionAnswered(currentQuestion, answers[currentQuestion.id]);
@@ -377,30 +377,7 @@ export function AttemptPage() {
   return (
     <div className="attempt-page">
       <header className="attempt-head">
-        <div>
-          <p className="muted small">
-            {exam.ownerHandle ? (
-              <Link to={`/u/${exam.ownerHandle}`}>{exam.ownerName}</Link>
-            ) : (
-              exam.ownerName
-            )}{" "}
-            · {formatDate(attempt.startedAt)}
-          </p>
-          <h1>{attempt.examTitle}</h1>
-        </div>
-        <div className="attempt-head-meta">
-          <span>
-            {answeredCount}/{questions.length} terjawab
-          </span>
-          <span>{attempt.maxScore} poin</span>
-          <span className={`save-state save-${saveStatus}`}>
-            {saveStatus === "saving"
-              ? "Menyimpan…"
-              : saveStatus === "error"
-                ? "Gagal menyimpan"
-                : "Tersimpan"}
-          </span>
-        </div>
+        <h1>{attempt.examTitle}</h1>
       </header>
 
       <div className="attempt-status-mobile">
@@ -446,15 +423,8 @@ export function AttemptPage() {
                   Soal {currentIndex + 1} / {questions.length}
                 </span>
                 <TypeBadge type={currentQuestion.type} />
-                <span className="muted small">{currentQuestion.points} poin</span>
               </div>
-              <span className={`question-state${answered ? " answered" : ""}`}>
-                {answered ? "Terjawab" : "Belum dijawab"}
-              </span>
             </div>
-            {exam.mode === "grouped" ? (
-              <p className="question-subject">{currentQuestion.subjectName}</p>
-            ) : null}
             <div className="question-prompt">
               <RichText text={currentQuestion.prompt} />
             </div>
@@ -481,9 +451,6 @@ export function AttemptPage() {
             >
               Sebelumnya
             </button>
-            <span className="muted small">
-              {answeredCount}/{questions.length} terjawab
-            </span>
             {isLast ? (
               <button
                 type="button"
@@ -515,10 +482,17 @@ export function AttemptPage() {
             >
               {formatSeconds(timeValue)}
             </strong>
+            <div className="attempt-side-progress">
+              <span>
+                {answeredCount}/{questions.length}
+              </span>
+              <div className="progress-track">
+                <span className="progress-fill" style={{ width: `${progress}%` }} />
+              </div>
+            </div>
           </div>
 
           <div className="nav-scroll">
-            <p className="side-label">Navigasi soal</p>
             {navGroups.map((group) => (
               <div className="nav-group" key={group.label}>
                 <span className="nav-group-label">{group.label}</span>

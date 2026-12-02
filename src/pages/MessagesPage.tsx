@@ -77,8 +77,14 @@ export function MessagesPage() {
           {messages.map((message) => {
             const person =
               tab === "masuk"
-                ? message.senderHandle
-                : message.recipientHandle;
+                ? {
+                    name: message.senderName,
+                    handle: message.senderHandle,
+                  }
+                : {
+                    name: message.recipientName,
+                    handle: message.recipientHandle,
+                  };
             return (
               <Link
                 className={`message-row${!message.readAt && tab === "masuk" ? " unread" : ""}`}
@@ -88,7 +94,9 @@ export function MessagesPage() {
                 <span className="message-dot" aria-hidden="true" />
                 <div className="message-main">
                   <div className="message-top">
-                    <strong>@{person}</strong>
+                    <strong>
+                      {person.name} <span>@{person.handle}</span>
+                    </strong>
                     <span className="message-date">
                       {formatDateTime(message.createdAt)}
                     </span>

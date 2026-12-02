@@ -10,6 +10,7 @@ import {
   validateHandle,
 } from "../lib/db";
 import { friendlyError } from "../lib/errors";
+import { BrandLogo } from "../components/BrandLogo";
 import { InlineError, Loading, Notice } from "../components/Feedback";
 import { EmailVerificationNotice } from "../components/EmailVerificationNotice";
 
@@ -89,12 +90,12 @@ export function OnboardingPage() {
   return (
     <div className="onboarding-page">
       <div className="onboarding-brand">
-        <Link to="/" className="brand">Soalin</Link>
+        <Link to="/" className="brand"><BrandLogo /></Link>
         <p className="eyebrow">Satu langkah lagi</p>
         <h1>Lengkapi profilmu</h1>
         <p className="landing-lede">
-          ID profil dipakai untuk membagikan ujian dan rangkuman. Semua akun
-          bisa membuat ujian, mengerjakan, dan menulis.
+          ID profil dipakai untuk membagikan soal dan catatan. Semua akun
+          bisa membuat soal, mengerjakan, dan menulis catatan.
         </p>
         <div className="onboarding-preview">
           <div className="profile-preview-avatar">
@@ -177,7 +178,7 @@ export function OnboardingPage() {
           </button>
           <p className="small muted center">
             Dengan lanjut, kamu menyetujui penggunaan akun untuk menyimpan
-            ujian dan konten belajarmu.
+            soal dan catatan belajarmu.
           </p>
         </div>
       </form>

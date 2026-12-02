@@ -65,14 +65,13 @@ export function ProfileSearchPage() {
   }, [needle]);
 
   const results = useMemo(() => {
-    const base = !needle
-      ? users.slice(0, 10)
-      : users.filter((user) =>
-          [user.displayName, user.handle, user.bio]
-            .join(" ")
-            .toLowerCase()
-            .includes(needle),
-        );
+    if (!needle) return [];
+    const base = users.filter((user) =>
+      [user.displayName, user.handle, user.bio]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle),
+    );
     if (directProfile && !base.some((user) => user.uid === directProfile.uid)) {
       return [directProfile, ...base];
     }
@@ -108,7 +107,7 @@ export function ProfileSearchPage() {
         </button>
       </form>
 
-      {results.length === 0 ? (
+      {!q ? null : results.length === 0 ? (
         <EmptyState title="Profil tidak ditemukan" />
       ) : (
         <ul className="people-list flat">

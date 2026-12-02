@@ -65,9 +65,9 @@ export function ExamDetailPage() {
     }
   }
 
-  if (loading) return <Loading label="Memuat ujian…" />;
+  if (loading) return <Loading label="Memuat soal…" />;
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
-  if (!exam) return <EmptyState title="Ujian tidak ditemukan" />;
+  if (!exam) return <EmptyState title="Soal tidak ditemukan" />;
 
   const startLabel = lastGraded ? "Kerjakan ulang" : "Mulai";
 

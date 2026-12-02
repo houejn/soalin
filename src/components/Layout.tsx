@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { listInbox } from "../lib/db";
+import { BrandLogo } from "./BrandLogo";
 import { EmailVerificationNotice } from "./EmailVerificationNotice";
 import { UserAvatar } from "./UserAvatar";
 
@@ -63,7 +64,7 @@ export function Layout({ children }: { children?: ReactNode }) {
       <header className="app-header">
         <div className="app-header-inner">
           <Link className="brand" to="/" aria-label="Soalin, beranda">
-            Soalin
+            <BrandLogo />
           </Link>
 
           {profile ? (
@@ -127,10 +128,11 @@ export function Layout({ children }: { children?: ReactNode }) {
             </Link>
 
             <nav className="drawer-nav" aria-label="Menu pengguna">
-              <Link to="/buat-ujian">Buat ujian</Link>
-              <Link to="/cari-soal">Cari ujian</Link>
+              <Link to="/buat-ujian">Buat soal</Link>
+              <Link to="/cari-soal">Temukan soal</Link>
               <Link to="/cari-profil">Cari profil</Link>
-              <Link to="/tulis">Tulisan</Link>
+              <Link to="/tulis/baru">Buat catatan</Link>
+              <Link to="/tulis">Catatan</Link>
               <Link to="/pesan" className="drawer-messages">
                 Pesan
                 {unread > 0 ? <span className="nav-badge">{unread}</span> : null}
@@ -152,15 +154,6 @@ export function Layout({ children }: { children?: ReactNode }) {
       <main id="main" className="container page">
         {children ?? <Outlet />}
       </main>
-
-      <footer className="app-footer">
-        <div className="app-footer-inner">
-          <span>Soalin</span>
-          <span className="footer-links">
-            <Link to="/artikel">Artikel</Link>
-          </span>
-        </div>
-      </footer>
     </>
   );
 }

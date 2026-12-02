@@ -8,7 +8,7 @@ import type { Article } from "../types";
 import { EmptyState, Loading } from "../components/Feedback";
 import { Layout } from "../components/Layout";
 import { PageHeading } from "../components/PageHeading";
-import { PublicFooter, PublicHeader } from "../components/PublicHeader";
+import { PublicHeader } from "../components/PublicHeader";
 
 export function ArticlesPage() {
   const { status } = useAuth();
@@ -70,7 +70,6 @@ export function ArticlesPage() {
     <div className="public-page">
       <PublicHeader />
       <main className="container page">{body}</main>
-      <PublicFooter />
     </div>
   );
 }

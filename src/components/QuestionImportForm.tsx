@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   makeSamples,
   parseQuestionImport,
@@ -47,7 +47,7 @@ export function QuestionImportForm({
   onAdded: (count: number) => void | Promise<void>;
   compact?: boolean;
 }) {
-  const [subjectId, setSubjectId] = useState(exam.subjects[0]?.id || "");
+  const [group, setGroup] = useState("");
   const [type, setType] = useState<QuestionType>("multiple_choice");
   const [count, setCount] = useState("1");
   const [text, setText] = useState("");
@@ -62,17 +62,11 @@ export function QuestionImportForm({
   } | null>(null);
 
   const remaining = Math.max(0, MAX_EXAM_QUESTIONS - exam.questionCount);
-  const subject = exam.subjects.find((item) => item.id === subjectId);
-  const subjectNames = useMemo(
-    () => new Set(exam.subjects.map((item) => item.name.toLowerCase())),
-    [exam.subjects],
-  );
-
-  useEffect(() => {
-    if (!exam.subjects.some((item) => item.id === subjectId)) {
-      setSubjectId(exam.subjects[0]?.id || "");
-    }
-  }, [exam.subjects, subjectId]);
+  const subject = exam.subjects[0] || {
+    id: "main",
+    name: "Soal",
+    questionCount: exam.questionCount,
+  };
 
   useEffect(() => {
     setPreview(null);
@@ -107,20 +101,11 @@ export function QuestionImportForm({
     resetMessages();
   }
 
-  function ensureSubject() {
-    if (!subject) {
-      throw new Error("Pilih mapel terlebih dahulu.");
-    }
-    if (!subjectNames.has(subject.name.toLowerCase())) {
-      throw new Error("Mapel tidak ditemukan pada ujian ini.");
-    }
-    return subject;
-  }
-
   function parseNow() {
     return parseQuestionImport({
       type,
-      subject: ensureSubject(),
+      subject,
+      group,
       text,
       count: countNumber,
       startOrder: exam.nextOrder || exam.questionCount + 1,
@@ -157,15 +142,14 @@ export function QuestionImportForm({
     setBusy(true);
     try {
       const parsed = parseNow();
+      const questions = parsed.questions as Array<Omit<PublicQuestion, "id">>;
       await addQuestionsToExam(
         exam.id,
         profile.uid,
-        parsed.questions as Array<Omit<PublicQuestion, "id">>,
+        questions as Array<Omit<PublicQuestion, "id">>,
         parsed.keys as Array<Omit<QuestionKey, "type"> & { type?: string }>,
       );
-      setSuccess(
-        `${parsed.questions.length} soal berhasil ditambahkan ke ${subject?.name}.`,
-      );
+      setSuccess(`${questions.length} soal ditambahkan.`);
       setText("");
       setCount("1");
       setPreview(null);
@@ -182,34 +166,20 @@ export function QuestionImportForm({
     }
   }
 
-  if (exam.subjects.length === 0) {
-    return (
-      <Notice kind="warning" title="Tambahkan mapel dulu">
-        Ujian ini belum memiliki mapel. Tambahkan setidaknya satu mapel di
-        halaman kelola sebelum memasukkan soal.
-      </Notice>
-    );
-  }
-
   return (
     <div className={compact ? "import-form import-form-compact" : "import-form"}>
       <div className="form-grid form-grid-3">
         <label className="field">
-          <span>Bagian / mapel</span>
-          <select
-            value={subjectId}
+          <span>Kelompok (opsional)</span>
+          <input
+            value={group}
             onChange={(event) => {
-              setSubjectId(event.target.value);
+              setGroup(event.target.value.slice(0, 60));
               resetMessages();
             }}
+            placeholder="Contoh: Aljabar"
             disabled={busy}
-          >
-            {exam.subjects.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name} ({item.questionCount} soal)
-              </option>
-            ))}
-          </select>
+          />
         </label>
         <label className="field">
           <span>Jenis soal</span>
@@ -340,7 +310,7 @@ export function QuestionImportForm({
 
       {remaining === 0 ? (
         <Notice kind="warning">
-          Ujian sudah mencapai batas {MAX_EXAM_QUESTIONS} soal.
+          Batas {MAX_EXAM_QUESTIONS} soal sudah tercapai.
         </Notice>
       ) : null}
 

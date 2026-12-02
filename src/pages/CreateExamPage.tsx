@@ -11,8 +11,7 @@ export function CreateExamPage() {
   return (
     <div>
       <PageHeading
-        title="Buat ujian"
-        subtitle="Tentukan struktur dulu. Soal ditambahkan di halaman berikutnya."
+        title="Buat soal"
         actions={
           <Link className="button" to="/">
             Batal

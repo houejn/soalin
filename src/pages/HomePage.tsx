@@ -1,17 +1,30 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { listOwnedExams, listStudentAttempts } from "../lib/db";
+import {
+  listOwnedExams,
+  listPublishedArticles,
+  listStudentAttempts,
+} from "../lib/db";
+import { blocksPlainText } from "../lib/content";
 import { logError } from "../lib/errors";
-import type { Attempt, Exam } from "../types";
+import { formatDate, truncate } from "../lib/format";
+import type { Article, Attempt, Exam } from "../types";
 import { ErrorState, Loading } from "../components/Feedback";
 import { ExamRow } from "../components/ExamRow";
+import {
+  MessageIcon,
+  NoteIcon,
+  SearchIcon,
+  UserIcon,
+} from "../components/Icons";
 
 export function HomePage() {
   const { profile } = useAuth();
   const navigate = useNavigate();
   const [owned, setOwned] = useState<Exam[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -21,12 +34,14 @@ export function HomePage() {
     setLoading(true);
     setError("");
     try {
-      const [ownedItems, attemptItems] = await Promise.all([
+      const [ownedItems, attemptItems, articleItems] = await Promise.all([
         listOwnedExams(profile.uid),
         listStudentAttempts(profile.uid, 60),
+        listPublishedArticles(3),
       ]);
       setOwned(ownedItems);
       setAttempts(attemptItems);
+      setArticles(articleItems);
     } catch (loadError) {
       logError("home", loadError);
       setError(
@@ -48,8 +63,7 @@ export function HomePage() {
   function handleSearch(event: FormEvent) {
     event.preventDefault();
     const value = query.trim();
-    if (!value) return;
-    navigate(`/cari-soal?q=${encodeURIComponent(value)}`);
+    navigate(value ? `/cari-soal?q=${encodeURIComponent(value)}` : "/cari-soal");
   }
 
   if (!profile) return <Loading />;
@@ -62,26 +76,50 @@ export function HomePage() {
     <div className="home-page">
       <h1 className="home-greeting">Halo, {profile.displayName.split(" ")[0]}.</h1>
 
-      <form className="home-search" onSubmit={handleSearch} role="search">
-        <label className="sr-only" htmlFor="home-exam-search">
-          Cari ujian
-        </label>
-        <input
-          id="home-exam-search"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Cari ujian atau mapel…"
-        />
-        <button type="submit" className="button button-primary">
-          Cari
-        </button>
-      </form>
-      <p className="home-search-links">
-        <Link to="/cari-soal">Semua ujian</Link>
-        <Link to="/cari-profil">Cari profil</Link>
-        <Link to="/buat-ujian">Buat ujian</Link>
-      </p>
+      <section className="home-tools" aria-label="Pintasan">
+        <div className="home-tool home-tool-search">
+          <SearchIcon size={18} />
+          <form className="home-search" onSubmit={handleSearch} role="search">
+            <label className="sr-only" htmlFor="home-exam-search">
+              Cari soal
+            </label>
+            <input
+              id="home-exam-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Cari soal…"
+            />
+            <button type="submit" className="button button-small">
+              Cari
+            </button>
+          </form>
+        </div>
+
+        <Link className="home-tool" to="/cari-profil">
+          <UserIcon size={18} />
+          <span>
+            <strong>Profil</strong>
+            <small>Cari pengguna</small>
+          </span>
+        </Link>
+
+        <Link className="home-tool" to="/pesan">
+          <MessageIcon size={18} />
+          <span>
+            <strong>Pesan</strong>
+            <small>Kotak masuk</small>
+          </span>
+        </Link>
+
+        <Link className="home-tool" to="/tulis">
+          <NoteIcon size={18} />
+          <span>
+            <strong>Catatan</strong>
+            <small>Catatan saya</small>
+          </span>
+        </Link>
+      </section>
 
       {inProgress.length > 0 ? (
         <section className="home-section">
@@ -106,14 +144,14 @@ export function HomePage() {
 
       <section className="home-section">
         <div className="section-head">
-          <h2>Ujian saya</h2>
+          <h2>Soal saya</h2>
           <Link className="small" to="/buat-ujian">
-            Buat baru
+            Buat soal
           </Link>
         </div>
         {owned.length === 0 ? (
           <p className="empty-line">
-            Belum ada ujian. <Link to="/buat-ujian">Buat ujian pertama.</Link>
+            Belum ada soal. <Link to="/buat-ujian">Buat sekarang.</Link>
           </p>
         ) : (
           <ul className="exam-list">
@@ -123,6 +161,37 @@ export function HomePage() {
           </ul>
         )}
       </section>
+
+      {articles.length > 0 ? (
+        <section className="home-section">
+          <div className="section-head">
+            <h2>Artikel</h2>
+            <Link className="small" to="/artikel">
+              Semua
+            </Link>
+          </div>
+          <div className="home-articles">
+            {articles.map((article) => (
+              <Link
+                className="article-card"
+                to={`/artikel/${article.id}`}
+                key={article.id}
+              >
+                <span className="muted small">{formatDate(article.createdAt)}</span>
+                <strong>{article.title}</strong>
+                <p>
+                  {truncate(
+                    article.excerpt ||
+                      blocksPlainText(article.blocks) ||
+                      "Tanpa ringkasan.",
+                    120,
+                  )}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

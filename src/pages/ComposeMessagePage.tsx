@@ -166,7 +166,7 @@ export function ComposeMessagePage() {
               maxLength={120}
               required
               disabled={busy}
-              placeholder="Contoh: Pertanyaan tentang ujian"
+              placeholder="Contoh: Pertanyaan tentang soal"
             />
           </label>
 

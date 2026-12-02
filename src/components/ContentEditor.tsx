@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ContentBlock, ContentBlockType } from "../types";
 import {
   blockTypeLabel,
@@ -7,6 +7,15 @@ import {
   tableToText,
   youtubeId,
 } from "../lib/content";
+
+function scrollField(element: HTMLElement) {
+  window.setTimeout(() => {
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 120);
+  window.setTimeout(() => {
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 460);
+}
 
 function TableFields({
   block,
@@ -23,8 +32,7 @@ function TableFields({
       <textarea
         rows={5}
         value={text}
-        onFocus={() => document.body.classList.add("editor-focus")}
-        onBlur={() => document.body.classList.remove("editor-focus")}
+        onFocus={(event) => scrollField(event.currentTarget)}
         onChange={(event) => {
           const nextText = event.target.value;
           setText(nextText);
@@ -43,12 +51,6 @@ export function ContentEditor({
   blocks: ContentBlock[];
   onChange: (blocks: ContentBlock[]) => void;
 }) {
-  const [fileError, setFileError] = useState("");
-
-  useEffect(() => {
-    return () => document.body.classList.remove("editor-focus");
-  }, []);
-
   function update(index: number, block: ContentBlock) {
     const next = [...blocks];
     next[index] = block;
@@ -71,42 +73,8 @@ export function ContentEditor({
     onChange([...blocks, newBlock(type)]);
   }
 
-  function handleImage(index: number, file?: File) {
-    setFileError("");
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setFileError("Berkas harus berupa gambar.");
-      return;
-    }
-    if (file.size > 180 * 1024) {
-      setFileError("Gambar lokal maksimal 180 KB. Gunakan URL untuk gambar besar.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = String(reader.result || "");
-      update(index, { ...blocks[index], src });
-    };
-    reader.readAsDataURL(file);
-  }
-
   return (
-    <div
-      className="content-editor"
-      onFocus={(event) => {
-        if ((event.target as HTMLElement).tagName === "TEXTAREA") {
-          document.body.classList.add("editor-focus");
-        }
-      }}
-      onBlur={(event) => {
-        const container = event.currentTarget;
-        window.setTimeout(() => {
-          if (!container.contains(document.activeElement)) {
-            document.body.classList.remove("editor-focus");
-          }
-        }, 0);
-      }}
-    >
+    <div className="content-editor">
       {blocks.map((block, index) => (
         <section className="block-editor" key={block.id}>
           <div className="block-editor-head">
@@ -179,12 +147,11 @@ export function ContentEditor({
               <textarea
                 rows={5}
                 value={block.text || ""}
-                onFocus={() => document.body.classList.add("editor-focus")}
-                onBlur={() => document.body.classList.remove("editor-focus")}
+                onFocus={(event) => scrollField(event.currentTarget)}
                 onChange={(event) =>
                   update(index, { ...block, text: event.target.value })
                 }
-                placeholder={"Contoh: $x^2 + y^2 = r^2$\nAtau teks Arab: مرحبًا"}
+                placeholder={"Markdown: **tebal**, *miring*, `kode`, [tautan](https://…)\nLaTeX: $x^2$ · Arab: مرحبًا"}
               />
             </label>
           ) : null}
@@ -194,23 +161,13 @@ export function ContentEditor({
               <label className="field">
                 <span>URL gambar</span>
                 <input
-                  value={block.src?.startsWith("data:") ? "" : block.src || ""}
+                  value={block.src || ""}
                   onChange={(event) =>
                     update(index, { ...block, src: event.target.value })
                   }
-                  placeholder="https://…"
+                  placeholder="https://…/gambar.jpg"
                 />
               </label>
-              <div className="inline-form">
-                <label className="field">
-                  <span>Atau unggah gambar kecil (&lt; 180 KB)</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(event) => handleImage(index, event.target.files?.[0])}
-                  />
-                </label>
-              </div>
               {block.src ? (
                 <img className="editor-image-preview" src={block.src} alt="" />
               ) : null}
@@ -310,8 +267,6 @@ export function ContentEditor({
           ) : null}
         </section>
       ))}
-
-      {fileError ? <p className="form-error">{fileError}</p> : null}
 
       <div className="block-add">
         <span className="small muted">Tambah blok:</span>

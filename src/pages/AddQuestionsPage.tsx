@@ -23,7 +23,7 @@ export function AddQuestionsPage() {
     try {
       const loaded = await getExam(examId);
       setExam(loaded);
-      if (!loaded) setError("Ujian tidak ditemukan.");
+      if (!loaded) setError("Soal tidak ditemukan.");
     } catch (loadError) {
       setError(friendlyError(loadError));
     } finally {
@@ -37,12 +37,12 @@ export function AddQuestionsPage() {
 
   if (loading) return <Loading label="Menyiapkan form soal…" />;
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
-  if (!exam) return <EmptyState title="Ujian tidak ditemukan" />;
+  if (!exam) return <EmptyState title="Soal tidak ditemukan" />;
   if (!profile || profile.uid !== exam.ownerUid) {
     return (
-      <Notice kind="error" title="Bukan ujianmu">
-        Halaman ini hanya untuk pembuat ujian.{" "}
-        <Link to={`/ujian/${exam.id}`}>Kembali ke ujian</Link>.
+      <Notice kind="error" title="Bukan soalmu">
+        Halaman ini hanya untuk pembuat soal.{" "}
+        <Link to={`/ujian/${exam.id}`}>Kembali ke soal</Link>.
       </Notice>
     );
   }
@@ -58,14 +58,14 @@ export function AddQuestionsPage() {
       />
       <PageHeading
         title="Tambah soal"
-        subtitle={`${exam.title} · ${exam.subjects.length} bagian · ${exam.questionCount} soal`}
+        subtitle={`${exam.title} · ${exam.questionCount} soal`}
         actions={
           <>
             <Link className="button" to={`/ujian/${exam.id}/kelola`}>
-              Kelola ujian
+              Kelola
             </Link>
             <Link className="button" to={`/ujian/${exam.id}`}>
-              Lihat ujian
+              Lihat
             </Link>
           </>
         }
@@ -73,34 +73,16 @@ export function AddQuestionsPage() {
 
       {notice ? <Notice kind="success">{notice}</Notice> : null}
 
-      <div className="add-question-layout">
-        <section className="form-page">
-          <QuestionImportForm
-            exam={exam}
-            profile={profile}
-            onAdded={async (count) => {
-              setNotice(`${count} soal ditambahkan.`);
-              await load(true);
-            }}
-          />
-        </section>
-        <aside className="help-panel">
-          <h2>Format singkat</h2>
-          <p>
-            Tempelkan array JSON. Pilih bagian/mapel, jenis soal, lalu samakan
-            jumlah soal dengan panjang array.
-          </p>
-          <ul className="plain-list">
-            <li>LaTeX: <code>$x^2$</code> atau <code>$$...$$</code>.</li>
-            <li>Teks Arab didukung dengan arah otomatis.</li>
-            <li>Maksimal 40 soal per sekali simpan.</li>
-            <li>Kunci jawaban tidak pernah dikirim ke peserta.</li>
-          </ul>
-          <Link className="button button-small" to="/format-soal">
-            Buka referensi format lengkap
-          </Link>
-        </aside>
-      </div>
+      <section className="form-page add-question-form">
+        <QuestionImportForm
+          exam={exam}
+          profile={profile}
+          onAdded={async (count) => {
+            setNotice(`${count} soal ditambahkan.`);
+            await load(true);
+          }}
+        />
+      </section>
     </div>
   );
 }

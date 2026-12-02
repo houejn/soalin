@@ -9,6 +9,7 @@ export type QuestionType =
   | "essay";
 
 export type ExamMode = "single" | "grouped";
+export type ExamBankType = "single" | "playlist";
 
 export interface Subject {
   id: string;
@@ -30,6 +31,8 @@ export interface Exam {
   maxScore: number;
   durationMinutes: number;
   visibility: "public" | "unlisted";
+  featured: boolean;
+  bankType: ExamBankType;
   typeCounts: Partial<Record<QuestionType, number>>;
   nextOrder: number;
   createdAt: Timestamp | null;
@@ -42,6 +45,7 @@ export interface PublicQuestion {
   type: QuestionType;
   subjectId: string;
   subjectName: string;
+  group: string;
   prompt: string;
   options?: string[];
   left?: string[];
@@ -175,7 +179,7 @@ export interface Message {
   readAt: Timestamp | null;
 }
 
-export type PostKind = "ringkasan" | "buku" | "artikel";
+export type PostKind = "catatan" | "ringkasan" | "buku" | "artikel";
 
 export type ContentBlockType =
   | "heading"
@@ -201,23 +205,12 @@ export interface ContentBlock {
   title?: string;
 }
 
-export interface WritingCluster {
-  id: string;
-  ownerUid: string;
-  name: string;
-  description: string;
-  createdAt: Timestamp | null;
-  updatedAt: Timestamp | null;
-}
-
 export interface Post {
   id: string;
   authorUid: string;
   authorName: string;
   authorHandle: string;
   kind: PostKind;
-  clusterId: string;
-  clusterName: string;
   title: string;
   excerpt: string;
   blocks: ContentBlock[];
