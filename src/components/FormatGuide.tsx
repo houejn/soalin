@@ -72,8 +72,8 @@ export function FormatGuide({ type }: { type: QuestionType }) {
             {MAX_EXAM_QUESTIONS} soal per paket.
           </li>
           <li>
-            Kolom <code>type</code> boleh dihilangkan. Tambahkan{" "}
-            <code>group</code> opsional untuk mengelompokkan soal.
+            Kolom <code>type</code> boleh dihilangkan; form sudah menentukan
+            jenis soal.
           </li>
           <li>
             LaTeX didukung di teks soal, pilihan, jawaban acuan, rubrik, dan

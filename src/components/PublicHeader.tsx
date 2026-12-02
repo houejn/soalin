@@ -12,6 +12,7 @@ export function PublicHeader() {
           <a href="/#tentang">Tentang</a>
           <a href="/#panduan">Panduan</a>
           <Link to="/artikel">Artikel</Link>
+          <Link to="/materi">Materi</Link>
           <Link className="button button-small" to="/masuk">
             Masuk
           </Link>

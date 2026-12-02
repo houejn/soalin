@@ -170,7 +170,42 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Rangkuman / tulisan milik pengguna.
+    // Grup diskusi. Pembuat grup dan admin global dapat posting.
+    match /groups/{groupId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if signedIn()
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
+
+      match /posts/{postId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.authorUid == request.auth.uid
+          && (
+            isAdmin()
+            || get(/databases/$(database)/documents/groups/$(groupId)).data.ownerUid == request.auth.uid
+          );
+        allow update, delete: if signedIn()
+          && (resource.data.authorUid == request.auth.uid || isAdmin());
+
+        match /comments/{commentId} {
+          allow read: if signedIn();
+          allow create: if signedIn()
+            && request.resource.data.authorUid == request.auth.uid;
+          allow update, delete: if signedIn()
+            && (resource.data.authorUid == request.auth.uid || isAdmin());
+        }
+      }
+    }
+
+    // Koleksi soal, hanya admin yang membuat.
+    match /collections/{collectionId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Catatan milik pengguna.
     match /posts/{postId} {
       allow read: if resource.data.published == true
         || (signedIn() && resource.data.authorUid == request.auth.uid)
@@ -206,6 +241,7 @@ service cloud.firestore {
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 3
+        && request.resource.data.kind in ['artikel', 'materi']
         && request.resource.data.blocks is list
         && request.resource.data.blocks.size() >= 1
         && request.resource.data.published is bool;
@@ -214,6 +250,7 @@ service cloud.firestore {
         && request.resource.data.authorUid == resource.data.authorUid
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 3
+        && request.resource.data.kind in ['artikel', 'materi']
         && request.resource.data.blocks is list
         && request.resource.data.published is bool;
 

@@ -21,8 +21,12 @@ import { createAvatarDataUrl } from "./avatar";
 import type {
   Article,
   Attempt,
+  Collection,
   ContentBlock,
   Exam,
+  Group,
+  GroupComment,
+  GroupPost,
   Message,
   Post,
   ProfileInput,
@@ -284,12 +288,67 @@ function mapPost(id: string, data: DocumentData): Post {
   };
 }
 
+function mapGroup(id: string, data: DocumentData): Group {
+  return {
+    id,
+    name: asString(data.name, "Grup"),
+    description: asString(data.description),
+    ownerUid: asString(data.ownerUid),
+    ownerName: asString(data.ownerName, "Pengguna"),
+    ownerHandle: asString(data.ownerHandle),
+    createdAt: data.createdAt || null,
+    updatedAt: data.updatedAt || null,
+  };
+}
+
+function mapGroupPost(id: string, data: DocumentData): GroupPost {
+  return {
+    id,
+    groupId: asString(data.groupId),
+    authorUid: asString(data.authorUid),
+    authorName: asString(data.authorName, "Pengguna"),
+    authorHandle: asString(data.authorHandle),
+    body: asString(data.body),
+    createdAt: data.createdAt || null,
+  };
+}
+
+function mapGroupComment(id: string, data: DocumentData): GroupComment {
+  return {
+    id,
+    groupId: asString(data.groupId),
+    postId: asString(data.postId),
+    authorUid: asString(data.authorUid),
+    authorName: asString(data.authorName, "Pengguna"),
+    authorHandle: asString(data.authorHandle),
+    body: asString(data.body),
+    createdAt: data.createdAt || null,
+  };
+}
+
+function mapCollection(id: string, data: DocumentData): Collection {
+  return {
+    id,
+    title: asString(data.title, "Koleksi"),
+    description: asString(data.description),
+    examIds: Array.isArray(data.examIds)
+      ? data.examIds.filter((item): item is string => typeof item === "string")
+      : [],
+    ownerUid: asString(data.ownerUid),
+    ownerName: asString(data.ownerName, "Soalin"),
+    createdAt: data.createdAt || null,
+    updatedAt: data.updatedAt || null,
+  };
+}
+
 function mapArticle(id: string, data: DocumentData): Article {
   return {
     id,
     authorUid: asString(data.authorUid),
     authorName: asString(data.authorName, "Tim Soalin"),
     authorHandle: asString(data.authorHandle),
+    kind: data.kind === "materi" ? "materi" : "artikel",
+    category: asString(data.category),
     title: asString(data.title, "Tanpa judul"),
     excerpt: asString(data.excerpt),
     blocks: Array.isArray(data.blocks) ? data.blocks : [],
@@ -565,13 +624,60 @@ export async function listAllExams(max = 100): Promise<Exam[]> {
   return byNewest(snap.docs.map((item) => mapExam(item.id, item.data())));
 }
 
+export async function listCollections(max = 60): Promise<Collection[]> {
+  const snap = await getDocs(
+    query(collection(requireDb(), "collections"), limit(max)),
+  );
+  return byNewest(
+    snap.docs.map((item) => mapCollection(item.id, item.data())),
+  );
+}
+
+export async function getCollection(
+  id: string,
+): Promise<Collection | null> {
+  const snap = await getDoc(doc(requireDb(), "collections", id));
+  return snap.exists() ? mapCollection(snap.id, snap.data()) : null;
+}
+
+export async function getExamsByIds(ids: string[]): Promise<Exam[]> {
+  const results = await Promise.all(ids.map((id) => getExam(id)));
+  return results.filter((exam): exam is Exam => Boolean(exam));
+}
+
+export async function createCollection(
+  profile: UserProfile,
+  input: { title: string; description: string; examIds: string[] },
+): Promise<string> {
+  const title = input.title.trim();
+  if (title.length < 3 || title.length > 100) {
+    throw new Error("Judul koleksi harus 3–100 karakter.");
+  }
+  if (input.examIds.length === 0) {
+    throw new Error("Pilih minimal satu soal.");
+  }
+  const ref = await addDoc(collection(requireDb(), "collections"), {
+    title,
+    description: input.description.trim().slice(0, 300),
+    examIds: input.examIds.slice(0, 30),
+    ownerUid: profile.uid,
+    ownerName: profile.displayName,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return ref.id;
+}
+
+export async function deleteCollection(id: string): Promise<void> {
+  await deleteDoc(doc(requireDb(), "collections", id));
+}
+
 export async function setExamFeatured(
   examId: string,
-  input: { featured: boolean; bankType: "single" | "playlist" },
+  featured: boolean,
 ): Promise<void> {
   await updateDoc(doc(requireDb(), "exams", examId), {
-    featured: input.featured,
-    bankType: input.bankType,
+    featured,
     updatedAt: serverTimestamp(),
   });
 }
@@ -964,6 +1070,124 @@ export async function listAttemptReview(
 }
 
 /* ------------------------------------------------------------------ */
+/* Grup                                                               */
+/* ------------------------------------------------------------------ */
+
+export async function listGroups(max = 50): Promise<Group[]> {
+  const snap = await getDocs(
+    query(collection(requireDb(), "groups"), limit(max)),
+  );
+  return byNewest(snap.docs.map((item) => mapGroup(item.id, item.data())));
+}
+
+export async function getGroup(groupId: string): Promise<Group | null> {
+  const snap = await getDoc(doc(requireDb(), "groups", groupId));
+  return snap.exists() ? mapGroup(snap.id, snap.data()) : null;
+}
+
+export async function createGroup(
+  profile: UserProfile,
+  input: { name: string; description: string },
+): Promise<string> {
+  const name = input.name.trim();
+  if (name.length < 3 || name.length > 80) {
+    throw new Error("Nama grup harus 3–80 karakter.");
+  }
+  const ref = await addDoc(collection(requireDb(), "groups"), {
+    name,
+    description: input.description.trim().slice(0, 300),
+    ownerUid: profile.uid,
+    ownerName: profile.displayName,
+    ownerHandle: profile.handle,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return ref.id;
+}
+
+export async function listGroupPosts(
+  groupId: string,
+  max = 50,
+): Promise<GroupPost[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "groups", groupId, "posts"),
+      limit(max),
+    ),
+  );
+  return byNewest(snap.docs.map((item) => mapGroupPost(item.id, item.data())));
+}
+
+export async function createGroupPost(
+  profile: UserProfile,
+  groupId: string,
+  bodyInput: string,
+): Promise<void> {
+  const body = bodyInput.trim();
+  if (!body) throw new Error("Tulis isi postingan.");
+  await addDoc(collection(requireDb(), "groups", groupId, "posts"), {
+    groupId,
+    authorUid: profile.uid,
+    authorName: profile.displayName,
+    authorHandle: profile.handle,
+    body: body.slice(0, 5000),
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function listGroupComments(
+  groupId: string,
+  postId: string,
+  max = 100,
+): Promise<GroupComment[]> {
+  const snap = await getDocs(
+    query(
+      collection(
+        requireDb(),
+        "groups",
+        groupId,
+        "posts",
+        postId,
+        "comments",
+      ),
+      limit(max),
+    ),
+  );
+  return byNewest(
+    snap.docs.map((item) => mapGroupComment(item.id, item.data())),
+  );
+}
+
+export async function createGroupComment(
+  profile: UserProfile,
+  groupId: string,
+  postId: string,
+  bodyInput: string,
+): Promise<void> {
+  const body = bodyInput.trim();
+  if (!body) throw new Error("Tulis komentar.");
+  await addDoc(
+    collection(
+      requireDb(),
+      "groups",
+      groupId,
+      "posts",
+      postId,
+      "comments",
+    ),
+    {
+      groupId,
+      postId,
+      authorUid: profile.uid,
+      authorName: profile.displayName,
+      authorHandle: profile.handle,
+      body: body.slice(0, 2000),
+      createdAt: serverTimestamp(),
+    },
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Catatan pengguna                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -1072,6 +1296,8 @@ export async function listUserPublicPosts(
 export async function createArticle(
   profile: UserProfile,
   input: {
+    kind?: "artikel" | "materi";
+    category?: string;
     title: string;
     excerpt: string;
     blocks: ContentBlock[];
@@ -1090,6 +1316,8 @@ export async function createArticle(
     authorUid: profile.uid,
     authorName: profile.displayName,
     authorHandle: profile.handle,
+    kind: input.kind === "materi" ? "materi" : "artikel",
+    category: (input.category || "").trim().slice(0, 60),
     title,
     excerpt: input.excerpt.trim().slice(0, 300),
     blocks: input.blocks,
@@ -1103,6 +1331,8 @@ export async function createArticle(
 export async function updateArticle(
   article: Article,
   input: {
+    kind?: "artikel" | "materi";
+    category?: string;
     title: string;
     excerpt: string;
     blocks: ContentBlock[];
@@ -1114,6 +1344,8 @@ export async function updateArticle(
     throw new Error("Judul artikel harus 3–140 karakter.");
   }
   await updateDoc(doc(requireDb(), "articles", article.id), {
+    kind: input.kind === "materi" ? "materi" : "artikel",
+    category: (input.category || "").trim().slice(0, 60),
     title,
     excerpt: input.excerpt.trim().slice(0, 300),
     blocks: input.blocks,
@@ -1139,7 +1371,26 @@ export async function listPublishedArticles(max = 30): Promise<Article[]> {
       limit(max),
     ),
   );
-  return byNewest(snap.docs.map((item) => mapArticle(item.id, item.data())));
+  return byNewest(
+    snap.docs
+      .map((item) => mapArticle(item.id, item.data()))
+      .filter((article) => article.kind === "artikel"),
+  );
+}
+
+export async function listPublishedMaterials(max = 60): Promise<Article[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "articles"),
+      where("published", "==", true),
+      limit(max),
+    ),
+  );
+  return byNewest(
+    snap.docs
+      .map((item) => mapArticle(item.id, item.data()))
+      .filter((article) => article.kind === "materi"),
+  );
 }
 
 export async function listAllArticles(max = 100): Promise<Article[]> {

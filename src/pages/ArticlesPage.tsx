@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { listPublishedArticles } from "../lib/db";
-import { blocksPlainText } from "../lib/content";
+import { blocksPlainText, firstImage } from "../lib/content";
 import { formatDate, truncate } from "../lib/format";
 import type { Article } from "../types";
 import { EmptyState, Loading } from "../components/Feedback";
@@ -35,7 +35,7 @@ export function ArticlesPage() {
   const body = (
     <div>
       <PageHeading
-        title="Artikel"
+        title="Artikel by Soalin"
         subtitle="Catatan dan pengumuman perkembangan platform."
       />
       {loading ? (
@@ -46,6 +46,14 @@ export function ArticlesPage() {
         <div className="article-list public-article-list">
           {articles.map((article) => (
             <Link className="article-row" to={`/artikel/${article.id}`} key={article.id}>
+              {firstImage(article.blocks) ? (
+                <img
+                  className="article-thumb article-thumb-md"
+                  src={firstImage(article.blocks)}
+                  alt=""
+                  loading="lazy"
+                />
+              ) : null}
               <div>
                 <h3>{article.title}</h3>
                 <p className="muted small">

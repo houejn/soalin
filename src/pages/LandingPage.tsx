@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { PublicHeader } from "../components/PublicHeader";
 import { listPublishedArticles } from "../lib/db";
-import { blocksPlainText } from "../lib/content";
+import { blocksPlainText, firstImage } from "../lib/content";
 import { formatDate, truncate } from "../lib/format";
 import type { Article } from "../types";
 
@@ -11,7 +11,7 @@ export function LandingPage() {
 
   useEffect(() => {
     let active = true;
-    listPublishedArticles(3)
+    listPublishedArticles(4)
       .then((items) => {
         if (active) setArticles(items);
       })
@@ -24,19 +24,41 @@ export function LandingPage() {
   }, []);
 
   return (
-    <div className="public-page">
+    <div className="public-page landing">
       <PublicHeader />
 
       <main>
-        <section className="landing-intro">
-          <h1>Soal dan catatan belajar.</h1>
+        <section className="landing-hero">
+          <div className="hero-orbit">
+            <Link className="orbit-label orbit-top" to="/masuk?mode=daftar">
+              Buat soal
+            </Link>
+            <Link className="orbit-label orbit-right" to="/artikel">
+              Artikel
+            </Link>
+            <Link className="orbit-label orbit-bottom" to="/materi">
+              Materi
+            </Link>
+            <Link className="orbit-label orbit-left" to="/masuk">
+              Kerjakan
+            </Link>
+            <img
+              className="hero-logo"
+              src="/soalin-logo.svg"
+              alt="Soalin"
+              width="760"
+              height="240"
+            />
+          </div>
           <p className="landing-lede">
-            Buat soal, kerjakan dengan fokus, dan tulis catatan yang bisa
-            dibagikan.
+            Soal, catatan, dan materi belajar dalam satu tempat yang tenang.
           </p>
           <div className="landing-actions">
             <Link className="button button-primary" to="/masuk?mode=daftar">
               Mulai sekarang
+            </Link>
+            <Link className="button" to="/artikel">
+              Baca artikel
             </Link>
           </div>
         </section>
@@ -44,7 +66,7 @@ export function LandingPage() {
         <section className="landing-points" id="tentang">
           <div id="panduan">
             <h2>Buat soal</h2>
-            <p>Satu mapel atau beberapa bagian, dengan soal pilihan ganda sampai uraian.</p>
+            <p>Susun set soal, lalu gabungkan beberapa set menjadi koleksi.</p>
           </div>
           <div>
             <h2>Kerjakan</h2>
@@ -56,14 +78,14 @@ export function LandingPage() {
           </div>
           <div>
             <h2>Bagikan</h2>
-            <p>Bagikan tautan soal atau catatan, atau cetak sebagai PDF.</p>
+            <p>Bagikan tautan soal atau catatan, atau unduh sebagai PDF.</p>
           </div>
         </section>
 
         {articles.length > 0 ? (
           <section className="landing-articles" id="artikel">
             <div className="section-head">
-              <h2>Artikel</h2>
+              <h2>Artikel by Soalin</h2>
               <Link className="small" to="/artikel">
                 Semua
               </Link>
@@ -75,6 +97,14 @@ export function LandingPage() {
                   to={`/artikel/${article.id}`}
                   key={article.id}
                 >
+                  {firstImage(article.blocks) ? (
+                    <img
+                      className="article-thumb article-thumb-sm"
+                      src={firstImage(article.blocks)}
+                      alt=""
+                      loading="lazy"
+                    />
+                  ) : null}
                   <div>
                     <h3>{article.title}</h3>
                     <p className="muted small">
@@ -94,6 +124,19 @@ export function LandingPage() {
             </div>
           </section>
         ) : null}
+
+        <section className="landing-by-soalin">
+          <div>
+            <p className="eyebrow">By Soalin</p>
+            <h2>Materi pelajaran yang tersusun rapi.</h2>
+            <p className="muted">
+              Matematika, bahasa, sains, dan lainnya dalam satu halaman.
+            </p>
+          </div>
+          <Link className="button" to="/materi">
+            Buka materi
+          </Link>
+        </section>
       </main>
     </div>
   );

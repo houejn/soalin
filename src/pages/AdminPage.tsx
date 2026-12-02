@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
+  createCollection,
   deleteArticle,
+  deleteCollection,
   listAllArticles,
   listAllExams,
+  listCollections,
   setExamFeatured,
 } from "../lib/db";
 import { blocksPlainText } from "../lib/content";
 import { formatDate, truncate } from "../lib/format";
 import { friendlyError, logError } from "../lib/errors";
-import type { Article, Exam, ExamBankType } from "../types";
+import type { Article, Collection, Exam } from "../types";
 import { EmptyState, ErrorState, Loading, Notice } from "../components/Feedback";
 import { Modal } from "../components/Modal";
 import { PageHeading } from "../components/PageHeading";
@@ -19,6 +27,9 @@ export function AdminPage() {
   const { profile } = useAuth();
   const [articles, setArticles] = useState<Article[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [collectionTitle, setCollectionTitle] = useState("");
+  const [selectedExamIds, setSelectedExamIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -30,12 +41,14 @@ export function AdminPage() {
     setLoading(true);
     setError("");
     try {
-      const [loadedArticles, loadedExams] = await Promise.all([
+      const [loadedArticles, loadedExams, loadedCollections] = await Promise.all([
         listAllArticles(),
         listAllExams(),
+        listCollections(),
       ]);
       setArticles(loadedArticles);
       setExams(loadedExams);
+      setCollections(loadedCollections);
     } catch (loadError) {
       logError("admin", loadError);
       setError(friendlyError(loadError));
@@ -54,7 +67,7 @@ export function AdminPage() {
     try {
       await deleteArticle(deleteTarget.id);
       setDeleteTarget(null);
-      setNotice("Artikel dihapus.");
+      setNotice("Konten dihapus.");
       await load();
     } catch (deleteError) {
       setNotice(friendlyError(deleteError));
@@ -63,23 +76,54 @@ export function AdminPage() {
     }
   }
 
-  async function handleFeature(
-    exam: Exam,
-    featured: boolean,
-    bankType: ExamBankType,
-  ) {
-    if (bankType === "single" && exam.questionCount !== 1) {
-      setNotice("Tipe Soal hanya untuk satu soal.");
-      return;
-    }
+  async function handleFeature(exam: Exam) {
     setBusy(true);
     setNotice("");
     try {
-      await setExamFeatured(exam.id, { featured, bankType });
-      setNotice(featured ? "Disematkan ke Temukan soal." : "Dilepas dari Temukan soal.");
+      await setExamFeatured(exam.id, !exam.featured);
+      setNotice(
+        exam.featured
+          ? "Dilepas dari Temukan soal."
+          : "Disematkan ke Temukan soal.",
+      );
       await load();
     } catch (featureError) {
       setNotice(friendlyError(featureError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateCollection(event: FormEvent) {
+    event.preventDefault();
+    if (!profile) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      await createCollection(profile, {
+        title: collectionTitle,
+        description: "",
+        examIds: selectedExamIds,
+      });
+      setCollectionTitle("");
+      setSelectedExamIds([]);
+      setNotice("Koleksi dibuat.");
+      await load();
+    } catch (collectionError) {
+      setNotice(friendlyError(collectionError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteCollection(collection: Collection) {
+    setBusy(true);
+    try {
+      await deleteCollection(collection.id);
+      setNotice("Koleksi dihapus.");
+      await load();
+    } catch (collectionError) {
+      setNotice(friendlyError(collectionError));
     } finally {
       setBusy(false);
     }
@@ -96,6 +140,9 @@ export function AdminPage() {
   if (loading) return <Loading label="Memuat CMS…" />;
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
 
+  const articleItems = articles.filter((article) => article.kind === "artikel");
+  const materialItems = articles.filter((article) => article.kind === "materi");
+
   return (
     <div>
       <PageHeading
@@ -104,6 +151,9 @@ export function AdminPage() {
           <>
             <Link className="button" to="/buat-ujian">
               Soal baru
+            </Link>
+            <Link className="button" to="/admin/materi/baru">
+              Materi baru
             </Link>
             <Link className="button button-primary" to="/admin/artikel/baru">
               Artikel baru
@@ -131,31 +181,10 @@ export function AdminPage() {
                     {exam.ownerName} · {exam.questionCount} soal
                   </span>
                 </div>
-                <select
-                  value={exam.bankType}
-                  onChange={(event) =>
-                    void handleFeature(
-                      exam,
-                      exam.featured,
-                      event.target.value as ExamBankType,
-                    )
-                  }
-                  disabled={busy}
-                  aria-label="Jenis koleksi"
-                >
-                  <option value="playlist">Koleksi</option>
-                  <option value="single">Soal</option>
-                </select>
                 <button
                   type="button"
                   className="button button-small"
-                  onClick={() =>
-                    void handleFeature(
-                      exam,
-                      !exam.featured,
-                      exam.bankType,
-                    )
-                  }
+                  onClick={() => void handleFeature(exam)}
                   disabled={busy}
                 >
                   {exam.featured ? "Lepas" : "Sematkan"}
@@ -166,13 +195,82 @@ export function AdminPage() {
         )}
       </section>
 
-      {articles.length === 0 ? (
-        <EmptyState title="Belum ada artikel">
-          Artikel yang dipublikasikan akan tampil di halaman depan.
-        </EmptyState>
+      <section className="home-section">
+        <div className="section-head">
+          <h2>Koleksi soal</h2>
+          <span className="muted small">{collections.length}</span>
+        </div>
+        <form className="collection-form" onSubmit={handleCreateCollection}>
+          <input
+            value={collectionTitle}
+            onChange={(event) => setCollectionTitle(event.target.value)}
+            placeholder="Judul koleksi"
+            maxLength={100}
+            disabled={busy}
+            required
+          />
+          <div className="collection-checks">
+            {exams.map((exam) => (
+              <label key={exam.id} className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={selectedExamIds.includes(exam.id)}
+                  onChange={(event) =>
+                    setSelectedExamIds((current) =>
+                      event.target.checked
+                        ? [...current, exam.id]
+                        : current.filter((id) => id !== exam.id),
+                    )
+                  }
+                />
+                <span>{exam.title}</span>
+              </label>
+            ))}
+          </div>
+          <button
+            type="submit"
+            className="button button-small"
+            disabled={busy || !collectionTitle.trim() || selectedExamIds.length === 0}
+          >
+            Buat koleksi
+          </button>
+        </form>
+        {collections.length > 0 ? (
+          <div className="manage-list">
+            {collections.map((collection) => (
+              <div className="manage-row" key={collection.id}>
+                <div>
+                  <h3>
+                    <Link to={`/koleksi/${collection.id}`}>
+                      {collection.title}
+                    </Link>
+                  </h3>
+                  <p className="muted small">
+                    {collection.examIds.length} set soal
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="link-button danger-link"
+                  onClick={() => void handleDeleteCollection(collection)}
+                  disabled={busy}
+                >
+                  Hapus
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </section>
+
+      <div className="section-head">
+        <h2>Artikel</h2>
+      </div>
+      {articleItems.length === 0 ? (
+        <p className="empty-line">Belum ada artikel.</p>
       ) : (
         <div className="manage-list">
-          {articles.map((article) => (
+          {articleItems.map((article) => (
             <article className="manage-row" key={article.id}>
               <div>
                 <span className="small-label">
@@ -220,9 +318,48 @@ export function AdminPage() {
         </div>
       )}
 
+      <div className="section-head admin-materials-head">
+        <h2>Materi</h2>
+      </div>
+      {materialItems.length === 0 ? (
+        <p className="empty-line">Belum ada materi.</p>
+      ) : (
+        <div className="manage-list">
+          {materialItems.map((article) => (
+            <article className="manage-row" key={article.id}>
+              <div>
+                <span className="small-label">
+                  {article.category || "Materi"} ·{" "}
+                  {article.published ? "Publik" : "Draf"}
+                </span>
+                <h3>
+                  <Link to={`/admin/materi/${article.id}/edit`}>
+                    {article.title}
+                  </Link>
+                </h3>
+              </div>
+              <div className="row-actions">
+                {article.published ? (
+                  <Link className="small" to={`/materi/${article.id}`}>
+                    Lihat
+                  </Link>
+                ) : null}
+                <button
+                  type="button"
+                  className="link-button danger-link"
+                  onClick={() => setDeleteTarget(article)}
+                >
+                  Hapus
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
       <Modal
         open={Boolean(deleteTarget)}
-        title="Hapus artikel?"
+        title="Hapus konten?"
         onClose={() => setDeleteTarget(null)}
         footer={
           <>

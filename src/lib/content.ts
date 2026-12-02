@@ -76,6 +76,10 @@ export function blockPlainText(block: ContentBlock): string {
   return "";
 }
 
+export function firstImage(blocks: ContentBlock[]): string {
+  return blocks.find((block) => block.type === "image" && block.src)?.src || "";
+}
+
 export function blocksPlainText(blocks: ContentBlock[]): string {
   return blocks
     .map(blockPlainText)

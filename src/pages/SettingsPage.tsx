@@ -66,11 +66,11 @@ export function SettingsPage() {
     <div>
       <PageHeading
         title="Pengaturan"
-        subtitle="Profil, foto, dan keamanan akun."
-        actions={
-          <Link className="button" to={`/u/${profile.handle}`}>
-            Lihat profil
-          </Link>
+        subtitle={
+          <>
+            Profil, foto, dan keamanan akun.{" "}
+            <Link to={`/u/${profile.handle}`}>Buka profil</Link>.
+          </>
         }
       />
 

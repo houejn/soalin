@@ -241,7 +241,7 @@ export function ManageExamPage() {
                   <tr>
                     <th>No.</th>
                     <th>Jenis</th>
-                    <th>Kelompok</th>
+
                     <th>Soal</th>
                     <th>Poin</th>
                     <th />
@@ -254,7 +254,7 @@ export function ManageExamPage() {
                       <td>
                         <TypeBadge type={question.type} />
                       </td>
-                      <td>{question.group || "—"}</td>
+
                       <td>
                         <RichText text={question.prompt} inline />
                       </td>

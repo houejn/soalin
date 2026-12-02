@@ -76,9 +76,9 @@ export function MessageDetailPage() {
             <span className="message-badge" aria-hidden="true">
               {incoming ? "frm" : "to"}
             </span>
-            <span>
+            <Link className="message-person" to={`/u/${person.handle}`}>
               {person.name} @{person.handle}
-            </span>
+            </Link>
           </div>
           <div className="message-meta-line">
             <span className="message-badge" aria-hidden="true">

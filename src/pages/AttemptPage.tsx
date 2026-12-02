@@ -25,6 +25,7 @@ import type { Attempt, Exam, PublicQuestion } from "../types";
 import { AnswerEditor } from "../components/AnswerEditor";
 import { RichText } from "../components/RichText";
 import { ErrorState, Loading, Notice } from "../components/Feedback";
+import { LoadingOverlay } from "../components/LoadingOverlay";
 import { Modal } from "../components/Modal";
 import { TypeBadge } from "../components/TypeBadge";
 
@@ -551,6 +552,11 @@ export function AttemptPage() {
           bernilai 0.
         </p>
       </Modal>
+
+      <LoadingOverlay
+        open={grading}
+        label="Menilai jawaban…"
+      />
     </div>
   );
 }

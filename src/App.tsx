@@ -16,15 +16,19 @@ import { AttemptPage } from "./pages/AttemptPage";
 import { AuthPage } from "./pages/AuthPage";
 import { ExamSearchPage } from "./pages/ExamSearchPage";
 import { ProfileSearchPage } from "./pages/ProfileSearchPage";
+import { CollectionPage } from "./pages/CollectionPage";
 import { ComposeMessagePage } from "./pages/ComposeMessagePage";
 import { ContentEditorPage } from "./pages/ContentEditorPage";
 import { ContentViewPage } from "./pages/ContentViewPage";
 import { CreateExamPage } from "./pages/CreateExamPage";
 import { ExamDetailPage } from "./pages/ExamDetailPage";
 import { FormatPage } from "./pages/FormatPage";
+import { GroupPage } from "./pages/GroupPage";
+import { GroupsPage } from "./pages/GroupsPage";
 import { HomePage } from "./pages/HomePage";
 import { LandingPage } from "./pages/LandingPage";
 import { ManageExamPage } from "./pages/ManageExamPage";
+import { MaterialsPage } from "./pages/MaterialsPage";
 import { MessageDetailPage } from "./pages/MessageDetailPage";
 import { MessagesPage } from "./pages/MessagesPage";
 import { MyContentPage } from "./pages/MyContentPage";
@@ -175,6 +179,11 @@ export function App() {
           path="/artikel/:articleId"
           element={<ContentViewPage mode="article" />}
         />
+        <Route path="/materi" element={<MaterialsPage />} />
+        <Route
+          path="/materi/:materialId"
+          element={<ContentViewPage mode="material" />}
+        />
 
         <Route element={<AuthGate />}>
           <Route element={<Layout />}>
@@ -185,6 +194,12 @@ export function App() {
             />
             <Route path="/cari-soal" element={<ExamSearchPage />} />
             <Route path="/cari-profil" element={<ProfileSearchPage />} />
+            <Route
+              path="/koleksi/:collectionId"
+              element={<CollectionPage />}
+            />
+            <Route path="/grup" element={<GroupsPage />} />
+            <Route path="/grup/:groupId" element={<GroupPage />} />
             <Route path="/tulis" element={<MyContentPage />} />
             <Route path="/tulis/baru" element={<ContentEditorPage />} />
             <Route path="/tulis/:postId/edit" element={<ContentEditorPage />} />
@@ -195,6 +210,11 @@ export function App() {
             <Route path="/admin/artikel/baru" element={<ContentEditorPage />} />
             <Route
               path="/admin/artikel/:articleId/edit"
+              element={<ContentEditorPage />}
+            />
+            <Route path="/admin/materi/baru" element={<ContentEditorPage />} />
+            <Route
+              path="/admin/materi/:materialId/edit"
               element={<ContentEditorPage />}
             />
             <Route path="/format-soal" element={<FormatPage />} />

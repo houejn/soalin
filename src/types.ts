@@ -17,6 +17,17 @@ export interface Subject {
   questionCount: number;
 }
 
+export interface Collection {
+  id: string;
+  title: string;
+  description: string;
+  examIds: string[];
+  ownerUid: string;
+  ownerName: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
 export interface Exam {
   id: string;
   ownerUid: string;
@@ -219,11 +230,47 @@ export interface Post {
   updatedAt: Timestamp | null;
 }
 
+export interface Group {
+  id: string;
+  name: string;
+  description: string;
+  ownerUid: string;
+  ownerName: string;
+  ownerHandle: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface GroupPost {
+  id: string;
+  groupId: string;
+  authorUid: string;
+  authorName: string;
+  authorHandle: string;
+  body: string;
+  createdAt: Timestamp | null;
+}
+
+export interface GroupComment {
+  id: string;
+  groupId: string;
+  postId: string;
+  authorUid: string;
+  authorName: string;
+  authorHandle: string;
+  body: string;
+  createdAt: Timestamp | null;
+}
+
+export type ArticleKind = "artikel" | "materi";
+
 export interface Article {
   id: string;
   authorUid: string;
   authorName: string;
   authorHandle: string;
+  kind: ArticleKind;
+  category: string;
   title: string;
   excerpt: string;
   blocks: ContentBlock[];

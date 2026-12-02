@@ -57,7 +57,7 @@ export function FormatPage() {
             </li>
             <li>
               Kolom <code>type</code> boleh dihilangkan; form sudah menentukan
-              jenis soal. Tambahkan <code>group</code> bila perlu.
+              jenis soal.
             </li>
             <li>
               Jangan memakai komentar <code>//</code> atau koma di akhir array.

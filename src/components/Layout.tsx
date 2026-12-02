@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { listInbox } from "../lib/db";
 import { BrandLogo } from "./BrandLogo";
 import { EmailVerificationNotice } from "./EmailVerificationNotice";
+import { CloseIcon } from "./Icons";
 import { UserAvatar } from "./UserAvatar";
 
 export function Layout({ children }: { children?: ReactNode }) {
@@ -61,7 +62,9 @@ export function Layout({ children }: { children?: ReactNode }) {
       <a className="skip-link" href="#main">
         Lewati ke konten
       </a>
-      <header className="app-header">
+      <header
+        className={`app-header ${location.pathname === "/" ? "home-header" : ""}`}
+      >
         <div className="app-header-inner">
           <Link className="brand" to="/" aria-label="Soalin, beranda">
             <BrandLogo />
@@ -108,10 +111,12 @@ export function Layout({ children }: { children?: ReactNode }) {
               <span>Akun</span>
               <button
                 type="button"
-                className="link-button"
+                className="icon-button drawer-close"
                 onClick={() => setMenuOpen(false)}
+                aria-label="Tutup menu"
+                title="Tutup"
               >
-                Tutup
+                <CloseIcon size={19} />
               </button>
             </div>
 
@@ -138,6 +143,8 @@ export function Layout({ children }: { children?: ReactNode }) {
                 {unread > 0 ? <span className="nav-badge">{unread}</span> : null}
               </Link>
               <Link to="/artikel">Artikel</Link>
+              <Link to="/materi">Materi</Link>
+              <Link to="/grup">Grup</Link>
               {profile.isAdmin ? <Link to="/admin">Admin</Link> : null}
             </nav>
 

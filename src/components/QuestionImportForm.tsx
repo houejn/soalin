@@ -47,7 +47,7 @@ export function QuestionImportForm({
   onAdded: (count: number) => void | Promise<void>;
   compact?: boolean;
 }) {
-  const [group, setGroup] = useState("");
+
   const [type, setType] = useState<QuestionType>("multiple_choice");
   const [count, setCount] = useState("1");
   const [text, setText] = useState("");
@@ -105,7 +105,6 @@ export function QuestionImportForm({
     return parseQuestionImport({
       type,
       subject,
-      group,
       text,
       count: countNumber,
       startOrder: exam.nextOrder || exam.questionCount + 1,
@@ -168,19 +167,7 @@ export function QuestionImportForm({
 
   return (
     <div className={compact ? "import-form import-form-compact" : "import-form"}>
-      <div className="form-grid form-grid-3">
-        <label className="field">
-          <span>Kelompok (opsional)</span>
-          <input
-            value={group}
-            onChange={(event) => {
-              setGroup(event.target.value.slice(0, 60));
-              resetMessages();
-            }}
-            placeholder="Contoh: Aljabar"
-            disabled={busy}
-          />
-        </label>
+      <div className="form-grid form-grid-2">
         <label className="field">
           <span>Jenis soal</span>
           <select

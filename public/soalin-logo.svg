@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="240" viewBox="0 0 760 240" role="img" aria-label="Soalin">
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#173f8a"/>
+      <stop offset=".52" stop-color="#1f5fd6"/>
+      <stop offset="1" stop-color="#2f8f9d"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f5fd6"/>
+      <stop offset="1" stop-color="#12346f"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="28" width="84" height="84" rx="4" fill="url(#mark)"/>
+  <text x="56" y="95" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="58" font-weight="700" fill="#ffffff">S</text>
+  <text x="120" y="100" font-family="Georgia, 'Times New Roman', serif" font-size="112" font-weight="700" letter-spacing="-5" fill="url(#ink)">Soalin</text>
+  <path d="M123 124c134 18 280 18 420 0" fill="none" stroke="#2f8f9d" stroke-width="4" stroke-linecap="round"/>
+  <text x="126" y="170" font-family="Verdana, Geneva, sans-serif" font-size="17" font-weight="700" letter-spacing="8" fill="#53627a">SOAL · CATATAN · BELAJAR</text>
+</svg>

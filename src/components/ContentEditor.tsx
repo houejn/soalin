@@ -8,6 +8,34 @@ import {
   youtubeId,
 } from "../lib/content";
 
+async function imageFileToDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Berkas harus berupa gambar.");
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error("Ukuran gambar maksimal 5 MB.");
+  }
+  const raw = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Gagal membaca gambar."));
+    reader.readAsDataURL(file);
+  });
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const element = new Image();
+    element.onload = () => resolve(element);
+    element.onerror = () => reject(new Error("Gambar tidak dapat dibuka."));
+    element.src = raw;
+  });
+  const maxWidth = 1200;
+  const scale = Math.min(1, maxWidth / image.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.78);
+}
+
 function scrollField(element: HTMLElement) {
   window.setTimeout(() => {
     element.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -51,6 +79,8 @@ export function ContentEditor({
   blocks: ContentBlock[];
   onChange: (blocks: ContentBlock[]) => void;
 }) {
+  const [fileError, setFileError] = useState("");
+
   function update(index: number, block: ContentBlock) {
     const next = [...blocks];
     next[index] = block;
@@ -71,6 +101,17 @@ export function ContentEditor({
 
   function add(type: ContentBlockType) {
     onChange([...blocks, newBlock(type)]);
+  }
+
+  async function uploadImage(index: number, file?: File) {
+    if (!file) return;
+    setFileError("");
+    try {
+      const src = await imageFileToDataUrl(file);
+      update(index, { ...blocks[index], src });
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : "Gagal mengunggah gambar.");
+    }
   }
 
   return (
@@ -161,11 +202,19 @@ export function ContentEditor({
               <label className="field">
                 <span>URL gambar</span>
                 <input
-                  value={block.src || ""}
+                  value={block.src?.startsWith("data:") ? "" : block.src || ""}
                   onChange={(event) =>
                     update(index, { ...block, src: event.target.value })
                   }
                   placeholder="https://…/gambar.jpg"
+                />
+              </label>
+              <label className="field">
+                <span>Atau unggah gambar</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => void uploadImage(index, event.target.files?.[0])}
                 />
               </label>
               {block.src ? (
@@ -267,6 +316,8 @@ export function ContentEditor({
           ) : null}
         </section>
       ))}
+
+      {fileError ? <p className="form-error">{fileError}</p> : null}
 
       <div className="block-add">
         <span className="small muted">Tambah blok:</span>

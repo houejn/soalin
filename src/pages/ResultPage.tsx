@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getAttempt, listAttemptReview } from "../lib/db";
+import { downloadElementPdf } from "../lib/pdf";
 import { friendlyError, logError } from "../lib/errors";
 import {
   durationText,
@@ -18,7 +19,9 @@ import {
   Notice,
 } from "../components/Feedback";
 import { PrintIcon } from "../components/Icons";
+import { LoadingOverlay } from "../components/LoadingOverlay";
 import { ReviewCard } from "../components/ReviewCard";
+import { Toast } from "../components/Toast";
 
 type Filter = "all" | "correct" | "partial" | "wrong" | "blank";
 
@@ -36,6 +39,9 @@ export function ResultPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [toast, setToast] = useState("");
+  const resultRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -88,6 +94,23 @@ export function ResultPage() {
     );
   }
 
+  async function handlePdf() {
+    if (!attempt || !resultRef.current || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      await downloadElementPdf(
+        resultRef.current,
+        `hasil-${attempt.examTitle.replace(/[^a-z0-9]+/gi, "-").slice(0, 40)}`,
+      );
+      setToast("PDF disimpan.");
+    } catch (pdfError) {
+      logError("result-pdf", pdfError);
+      setToast("PDF belum dapat dibuat.");
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
   if (attempt.status !== "graded") {
     return (
       <div>
@@ -102,7 +125,7 @@ export function ResultPage() {
   const pct = attempt.percentage ?? percentage(attempt.score || 0, attempt.maxScore);
 
   return (
-    <div className="result-page">
+    <div className="result-page" ref={resultRef}>
       <Breadcrumbs
         items={[
           { label: "Beranda", to: "/" },
@@ -121,9 +144,10 @@ export function ResultPage() {
         <button
           type="button"
           className="icon-button"
-          onClick={() => window.print()}
-          aria-label="Cetak PDF"
-          title="Cetak PDF"
+          onClick={() => void handlePdf()}
+          aria-label="Unduh PDF"
+          title="Unduh PDF"
+          disabled={pdfBusy}
         >
           <PrintIcon size={18} />
         </button>
@@ -211,9 +235,12 @@ export function ResultPage() {
 
       <div className="print-meta">
         <p>
-          Dicetak dari Soalin · {attempt.examTitle} · {formatDate(attempt.gradedAt)}
+          Diunduh dari Soalin · {attempt.examTitle} ·{" "}
+          {formatDate(attempt.gradedAt)}
         </p>
       </div>
+      <LoadingOverlay open={pdfBusy} label="Menyiapkan PDF…" />
+      <Toast message={toast} onClose={() => setToast("")} />
     </div>
   );
 }

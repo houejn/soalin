@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { listFeaturedExams, listStudentAttempts } from "../lib/db";
+import {
+  listCollections,
+  listFeaturedExams,
+  listPublicExams,
+  listStudentAttempts,
+} from "../lib/db";
 import { logError } from "../lib/errors";
-import type { Attempt, Exam } from "../types";
+import type { Attempt, Collection, Exam } from "../types";
 import { EmptyState, ErrorState, Loading } from "../components/Feedback";
 import { ExamRow } from "../components/ExamRow";
 
@@ -13,9 +18,10 @@ export function ExamSearchPage() {
   const navigate = useNavigate();
   const q = params.get("q") || "";
   const [input, setInput] = useState(q);
-  const [exams, setExams] = useState<Exam[]>([]);
+  const [featured, setFeatured] = useState<Exam[]>([]);
+  const [publicExams, setPublicExams] = useState<Exam[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
-  const [bank, setBank] = useState<"all" | "single" | "playlist">("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -28,11 +34,16 @@ export function ExamSearchPage() {
     setLoading(true);
     setError("");
     try {
-      const [loadedExams, loadedAttempts] = await Promise.all([
-        listFeaturedExams(100),
-        listStudentAttempts(profile.uid, 60),
-      ]);
-      setExams(loadedExams);
+      const [loadedFeatured, loadedPublic, loadedCollections, loadedAttempts] =
+        await Promise.all([
+          listFeaturedExams(100),
+          listPublicExams(100),
+          listCollections(60),
+          listStudentAttempts(profile.uid, 60),
+        ]);
+      setFeatured(loadedFeatured);
+      setPublicExams(loadedPublic);
+      setCollections(loadedCollections);
       setAttempts(loadedAttempts);
     } catch (loadError) {
       logError("exam-search", loadError);
@@ -62,27 +73,40 @@ export function ExamSearchPage() {
   }, [attempts]);
 
   const needle = q.trim().toLowerCase();
-  const results = useMemo(() => {
-    const sorted = [...exams]
-      .filter((exam) => bank === "all" || exam.bankType === bank)
+  const visibleExams = useMemo(() => {
+    const source = needle
+      ? publicExams
+      : [
+          ...featured,
+          ...publicExams
+            .filter((exam) => !featured.some((item) => item.id === exam.id))
+            .slice(0, 6),
+        ];
+    return source
+      .filter((exam) => {
+        if (!needle) return true;
+        return [exam.title, exam.description, exam.ownerName, exam.ownerHandle]
+          .join(" ")
+          .toLowerCase()
+          .includes(needle);
+      })
       .sort((a, b) => {
         const aTime = a.createdAt?.toMillis?.() || 0;
         const bTime = b.createdAt?.toMillis?.() || 0;
         return bTime - aTime;
-      });
-    if (!needle) return sorted.slice(0, 30);
-    return sorted.filter((exam) => {
-      const haystack = [
-        exam.title,
-        exam.description,
-        exam.ownerName,
-        exam.ownerHandle,
-      ]
+      })
+      .slice(0, needle ? 40 : 12);
+  }, [publicExams, featured, needle]);
+
+  const visibleCollections = useMemo(() => {
+    if (!needle) return collections;
+    return collections.filter((collection) =>
+      [collection.title, collection.description]
         .join(" ")
-        .toLowerCase();
-      return haystack.includes(needle);
-    });
-  }, [exams, needle, bank]);
+        .toLowerCase()
+        .includes(needle),
+    );
+  }, [collections, needle]);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -93,6 +117,8 @@ export function ExamSearchPage() {
   if (loading) return <Loading label="Memuat soal…" />;
   if (error) return <ErrorState message={error} onRetry={() => void load()} />;
 
+  const hasResults = visibleExams.length > 0 || visibleCollections.length > 0;
+
   return (
     <div className="search-page">
       <h1 className="page-title">Temukan soal</h1>
@@ -101,7 +127,7 @@ export function ExamSearchPage() {
           type="search"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="Judul, mapel, atau pembuat…"
+          placeholder="Cari soal atau koleksi…"
           aria-label="Cari soal"
         />
         <button type="submit" className="button button-primary">
@@ -109,49 +135,51 @@ export function ExamSearchPage() {
         </button>
       </form>
 
-      <div className="segmented-control message-tabs">
-        <button
-          type="button"
-          className={bank === "all" ? "active" : ""}
-          onClick={() => setBank("all")}
-        >
-          Semua
-        </button>
-        <button
-          type="button"
-          className={bank === "single" ? "active" : ""}
-          onClick={() => setBank("single")}
-        >
-          Soal
-        </button>
-        <button
-          type="button"
-          className={bank === "playlist" ? "active" : ""}
-          onClick={() => setBank("playlist")}
-        >
-          Koleksi
-        </button>
-      </div>
-
       {needle ? (
         <p className="result-count">
-          {results.length} hasil untuk “{q}”
+          {visibleExams.length + visibleCollections.length} hasil untuk “{q}”
         </p>
       ) : null}
 
-      {results.length === 0 ? (
-        <EmptyState title="Belum ada soal pilihan admin" />
+      {!hasResults ? (
+        <EmptyState
+          title={
+            needle ? "Tidak ditemukan" : "Belum ada soal pilihan admin"
+          }
+        />
       ) : (
-        <ul className="exam-list">
-          {results.map((exam) => (
-            <ExamRow
-              key={exam.id}
-              exam={exam}
-              owner={exam.ownerUid === profile?.uid}
-              attempt={latest.get(exam.id)}
-            />
-          ))}
-        </ul>
+        <>
+          {visibleCollections.length > 0 ? (
+            <div className="collection-list">
+              {visibleCollections.map((collection) => (
+                <Link
+                  className="collection-card"
+                  to={`/koleksi/${collection.id}`}
+                  key={collection.id}
+                >
+                  <span className="small-label">Koleksi · By Soalin</span>
+                  <strong>{collection.title}</strong>
+                  <span className="muted small">
+                    {collection.examIds.length} set soal
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : null}
+
+          {visibleExams.length > 0 ? (
+            <ul className="exam-list">
+              {visibleExams.map((exam) => (
+                <ExamRow
+                  key={exam.id}
+                  exam={exam}
+                  owner={exam.ownerUid === profile?.uid}
+                  attempt={latest.get(exam.id)}
+                />
+              ))}
+            </ul>
+          ) : null}
+        </>
       )}
     </div>
   );

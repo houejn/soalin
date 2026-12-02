@@ -19,9 +19,7 @@ export function ExamRow({
         <p className="meta-line">
           {owner ? <span>Milikmu</span> : <span>{exam.ownerName}</span>}
           <span>{exam.questionCount} soal</span>
-          {exam.featured ? (
-            <span>{exam.bankType === "single" ? "Soal" : "Koleksi"}</span>
-          ) : null}
+          {exam.featured ? <span>Pilihan admin</span> : null}
         </p>
       </div>
       <div className="exam-row-actions">
