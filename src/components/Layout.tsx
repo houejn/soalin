@@ -62,9 +62,7 @@ export function Layout({ children }: { children?: ReactNode }) {
       <a className="skip-link" href="#main">
         Lewati ke konten
       </a>
-      <header
-        className={`app-header ${location.pathname === "/" ? "home-header" : ""}`}
-      >
+      <header className="app-header">
         <div className="app-header-inner">
           <Link className="brand" to="/" aria-label="Soalin, beranda">
             <BrandLogo />
