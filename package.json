@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Bank ujian multi-mapel dengan penilaian DeepSeek dan profil examiner/murid.",
+  "description": "Soal, koleksi, catatan, materi, dan grup belajar dengan penilaian DeepSeek.",
   "engines": {
     "node": ">=20"
   },
