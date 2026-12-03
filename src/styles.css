@@ -1554,7 +1554,7 @@ pre {
 .identity-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
+  gap: 0px;
   margin-top: 22px;
   border-radius: 10px;
   overflow: hidden;
