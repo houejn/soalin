@@ -26,10 +26,7 @@
   --max: 1120px;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+
 }
 
 html {
