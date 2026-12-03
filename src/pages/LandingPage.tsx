@@ -1,27 +1,40 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { PublicHeader } from "../components/PublicHeader";
-import { listPublishedArticles } from "../lib/db";
+import { listPublishedArticles, listPublishedMaterials } from "../lib/db";
 import { blocksPlainText, firstImage } from "../lib/content";
 import { formatDate, truncate } from "../lib/format";
 import type { Article } from "../types";
 
 export function LandingPage() {
   const [articles, setArticles] = useState<Article[]>([]);
+  const [materials, setMaterials] = useState<Article[]>([]);
 
   useEffect(() => {
     let active = true;
-    listPublishedArticles(4)
-      .then((items) => {
-        if (active) setArticles(items);
+    Promise.all([listPublishedArticles(5), listPublishedMaterials(60)])
+      .then(([articleItems, materialItems]) => {
+        if (!active) return;
+        setArticles(articleItems);
+        setMaterials(materialItems);
       })
       .catch(() => {
-        if (active) setArticles([]);
+        if (!active) return;
+        setArticles([]);
+        setMaterials([]);
       });
     return () => {
       active = false;
     };
   }, []);
+
+  const groups = Object.entries(
+    materials.reduce<Record<string, Article[]>>((acc, item) => {
+      const key = item.category.trim() || "Lainnya";
+      acc[key] = [...(acc[key] || []), item];
+      return acc;
+    }, {}),
+  ).slice(0, 3);
 
   return (
     <div className="public-page landing">
@@ -29,58 +42,67 @@ export function LandingPage() {
 
       <main>
         <section className="landing-hero">
-          <div className="hero-orbit">
-            <Link className="orbit-label orbit-top" to="/masuk?mode=daftar">
-              Buat soal
-            </Link>
-            <Link className="orbit-label orbit-right" to="/artikel">
-              Artikel
-            </Link>
-            <Link className="orbit-label orbit-bottom" to="/materi">
-              Materi
-            </Link>
-            <Link className="orbit-label orbit-left" to="/masuk">
-              Kerjakan
-            </Link>
-            <img
-              className="hero-logo"
-              src="/soalin-logo.svg"
-              alt="Soalin"
-              width="760"
-              height="240"
-            />
+          <div className="knowledge-stage" aria-hidden="true">
+            <span className="knowledge-glow" />
+            <span className="knowledge-ring ring-one" />
+            <span className="knowledge-ring ring-two" />
+            <span className="knowledge-ring ring-three" />
+            <span className="knowledge-core">
+              <span />
+              <span />
+              <span />
+            </span>
+            <span className="knowledge-orbit orbit-a" />
+            <span className="knowledge-orbit orbit-b" />
+            <span className="knowledge-orbit orbit-c" />
           </div>
+          <p className="landing-kicker">Ruang belajar yang tenang</p>
+          <h1 className="landing-hero-title">
+            Pengetahuan yang bergerak bersamamu.
+          </h1>
           <p className="landing-lede">
-            Soal, catatan, dan materi belajar dalam satu tempat yang tenang.
+            Soal, catatan, dan materi yang bisa dibaca, dikerjakan, dan
+            didiskusikan.
           </p>
           <div className="landing-actions">
             <Link className="button button-primary" to="/masuk?mode=daftar">
               Mulai sekarang
             </Link>
-            <Link className="button" to="/artikel">
-              Baca artikel
-            </Link>
           </div>
         </section>
 
-        <section className="landing-points" id="tentang">
-          <div id="panduan">
-            <h2>Buat soal</h2>
-            <p>Susun set soal, lalu gabungkan beberapa set menjadi koleksi.</p>
-          </div>
-          <div>
-            <h2>Kerjakan</h2>
-            <p>Timer, progres, navigasi soal, dan jawaban tersimpan otomatis.</p>
-          </div>
-          <div>
-            <h2>Tulis</h2>
-            <p>Catatan dengan markdown, tabel, gambar, LaTeX, video, dan PDF.</p>
-          </div>
-          <div>
-            <h2>Bagikan</h2>
-            <p>Bagikan tautan soal atau catatan, atau unduh sebagai PDF.</p>
-          </div>
-        </section>
+        {groups.length > 0 ? (
+          <section className="landing-by-soalin">
+            <div className="section-head">
+              <div>
+                <p className="eyebrow">By Soalin</p>
+                <h2>Materi pelajaran</h2>
+              </div>
+              <Link className="small" to="/materi">
+                Selanjutnya
+              </Link>
+            </div>
+            <div className="landing-material-rows">
+              {groups.map(([category, items]) => (
+                <div className="landing-material-row" key={category}>
+                  <h3>{category}</h3>
+                  <ul>
+                    {items.slice(0, 5).map((item) => (
+                      <li key={item.id}>
+                        <Link to={`/materi/${item.id}`}>{item.title}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                  {items.length > 5 ? (
+                    <Link className="material-more-link" to="/materi">
+                      Selanjutnya
+                    </Link>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {articles.length > 0 ? (
           <section className="landing-articles" id="artikel">
@@ -92,11 +114,7 @@ export function LandingPage() {
             </div>
             <div className="article-list">
               {articles.map((article) => (
-                <Link
-                  className="article-row"
-                  to={`/artikel/${article.id}`}
-                  key={article.id}
-                >
+                <Link className="article-row" to={`/artikel/${article.id}`} key={article.id}>
                   {firstImage(article.blocks) ? (
                     <img
                       className="article-thumb article-thumb-sm"
@@ -124,19 +142,6 @@ export function LandingPage() {
             </div>
           </section>
         ) : null}
-
-        <section className="landing-by-soalin">
-          <div>
-            <p className="eyebrow">By Soalin</p>
-            <h2>Materi pelajaran yang tersusun rapi.</h2>
-            <p className="muted">
-              Matematika, bahasa, sains, dan lainnya dalam satu halaman.
-            </p>
-          </div>
-          <Link className="button" to="/materi">
-            Buka materi
-          </Link>
-        </section>
       </main>
     </div>
   );

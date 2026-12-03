@@ -4,7 +4,6 @@ import { useAuth } from "../context/AuthContext";
 import { getExam } from "../lib/db";
 import { friendlyError } from "../lib/errors";
 import type { Exam } from "../types";
-import { Breadcrumbs } from "../components/Breadcrumbs";
 import { EmptyState, ErrorState, Loading, Notice } from "../components/Feedback";
 import { PageHeading } from "../components/PageHeading";
 import { QuestionImportForm } from "../components/QuestionImportForm";
@@ -49,13 +48,6 @@ export function AddQuestionsPage() {
 
   return (
     <div>
-      <Breadcrumbs
-        items={[
-          { label: "Beranda", to: "/" },
-          { label: exam.title, to: `/ujian/${exam.id}` },
-          { label: "Tambah soal" },
-        ]}
-      />
       <PageHeading
         title="Tambah soal"
         subtitle={`${exam.title} · ${exam.questionCount} soal`}

@@ -174,17 +174,43 @@ service cloud.firestore {
     match /groups/{groupId} {
       allow read: if signedIn();
       allow create: if signedIn()
-        && request.resource.data.ownerUid == request.auth.uid;
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.visibility in ['public', 'private']
+        && request.resource.data.postPolicy in ['admin', 'members'];
       allow update, delete: if signedIn()
         && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data)
+          .affectedKeys()
+          .hasOnly(['memberCount', 'updatedAt']);
+
+      match /members/{memberUid} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && memberUid == request.auth.uid
+          && (
+            isAdmin()
+            || get(/databases/$(database)/documents/groups/$(groupId)).data.ownerUid == request.auth.uid
+            || get(/databases/$(database)/documents/groups/$(groupId)).data.visibility == 'public'
+          );
+        allow delete: if signedIn()
+          && (memberUid == request.auth.uid || isAdmin()
+            || get(/databases/$(database)/documents/groups/$(groupId)).data.ownerUid == request.auth.uid);
+      }
 
       match /posts/{postId} {
         allow read: if signedIn();
         allow create: if signedIn()
           && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.images is list
+          && request.resource.data.images.size() <= 9
           && (
             isAdmin()
             || get(/databases/$(database)/documents/groups/$(groupId)).data.ownerUid == request.auth.uid
+            || (
+              get(/databases/$(database)/documents/groups/$(groupId)).data.postPolicy == 'members'
+              && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+            )
           );
         allow update, delete: if signedIn()
           && (resource.data.authorUid == request.auth.uid || isAdmin());
@@ -199,10 +225,23 @@ service cloud.firestore {
       }
     }
 
-    // Koleksi soal, hanya admin yang membuat.
+    // Koleksi soal: semua user dapat membuat; admin dapat menyematkan.
     match /collections/{collectionId} {
       allow read: if signedIn();
-      allow create, update, delete: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if signedIn()
+        && (
+          isAdmin()
+          || (
+            resource.data.ownerUid == request.auth.uid
+            && !request.resource.data.diff(resource.data)
+              .affectedKeys()
+              .hasAny(['featured', 'bySoalin'])
+          )
+        );
+      allow delete: if signedIn()
+        && (resource.data.ownerUid == request.auth.uid || isAdmin());
     }
 
     // Catatan milik pengguna.

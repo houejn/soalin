@@ -1,7 +1,5 @@
 import type { ReviewItem } from "../types";
 import { RichText } from "./RichText";
-import { ScoreBadge } from "./ScoreBadge";
-import { TypeBadge } from "./TypeBadge";
 
 export function ReviewCard({
   item,
@@ -15,20 +13,11 @@ export function ReviewCard({
 
   return (
     <article className="review-item">
-      <div className="review-head">
-        <div className="review-number">Soal {index + 1}</div>
-        <div className="review-tags">
-          <TypeBadge type={item.type} />
-          <ScoreBadge
-            score={item.score}
-            maxScore={item.points}
-            status={item.status}
-          />
+      <div className="review-question-row">
+        <span className="review-number">{index + 1}</span>
+        <div className="review-prompt">
+          <RichText text={item.prompt} />
         </div>
-      </div>
-
-      <div className="review-prompt">
-        <RichText text={item.prompt} />
       </div>
 
       <div className="review-answer-grid">

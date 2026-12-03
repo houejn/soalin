@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { listPublishedMaterials } from "../lib/db";
-import { blocksPlainText, firstImage } from "../lib/content";
-import { formatDate, truncate } from "../lib/format";
+import { blocksPlainText } from "../lib/content";
+import { truncate } from "../lib/format";
 import type { Article } from "../types";
 import { EmptyState, Loading } from "../components/Feedback";
 import { Layout } from "../components/Layout";
@@ -16,7 +16,7 @@ export function MaterialsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    listPublishedMaterials(80)
+    listPublishedMaterials(120)
       .then(setMaterials)
       .catch(() => setMaterials([]))
       .finally(() => setLoading(false));
@@ -32,60 +32,50 @@ export function MaterialsPage() {
     <div className="materials-page">
       <PageHeading
         title="By Soalin"
-        subtitle="Materi pelajaran yang disusun admin."
+        subtitle="Materi pelajaran tersusun per kategori."
       />
       {loading ? (
         <Loading label="Memuat materi…" />
       ) : materials.length === 0 ? (
         <EmptyState title="Belum ada materi" />
       ) : (
-        Object.entries(grouped).map(([category, items]) => (
-          <section className="material-category" key={category}>
-            <h2 className="material-category-title">{category}</h2>
-            <div className="material-grid">
-              {items.map((item) => {
-                const image = firstImage(item.blocks);
-                return (
-                  <Link
-                    className="material-card"
-                    to={`/materi/${item.id}`}
-                    key={item.id}
-                  >
-                    {image ? (
-                      <img
-                        className="material-thumb"
-                        src={image}
-                        alt=""
-                        loading="lazy"
-                      />
-                    ) : (
-                      <img
-                        className="material-thumb material-thumb-logo"
-                        src="/soalin-logo.svg"
-                        alt=""
-                        loading="lazy"
-                      />
-                    )}
-                    <div>
-                      <span className="small-label">
-                        {formatDate(item.createdAt)}
-                      </span>
-                      <h3>{item.title}</h3>
-                      <p>
-                        {truncate(
-                          item.excerpt ||
-                            blocksPlainText(item.blocks) ||
-                            "Materi pelajaran.",
-                          130,
-                        )}
-                      </p>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        ))
+        <div className="material-category-grid">
+          {Object.entries(grouped).map(([category, items]) => (
+            <section className="material-category" key={category}>
+              <div className="material-category-head">
+                <h2>{category}</h2>
+                <span className="muted small">{items.length}</span>
+              </div>
+              <ul className="material-link-list">
+                {items.slice(0, 10).map((item) => (
+                  <li key={item.id}>
+                    <Link to={`/materi/${item.id}`}>{item.title}</Link>
+                  </li>
+                ))}
+              </ul>
+              {items.length > 10 ? (
+                <details className="material-more">
+                  <summary>Selengkapnya ({items.length - 10})</summary>
+                  <ul className="material-link-list">
+                    {items.slice(10).map((item) => (
+                      <li key={item.id}>
+                        <Link to={`/materi/${item.id}`}>
+                          {item.title}
+                          <small className="muted">
+                            {truncate(
+                              blocksPlainText(item.blocks) || item.excerpt,
+                              70,
+                            )}
+                          </small>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+            </section>
+          ))}
+        </div>
       )}
     </div>
   );

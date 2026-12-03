@@ -131,6 +131,7 @@ export function Layout({ children }: { children?: ReactNode }) {
             </Link>
 
             <nav className="drawer-nav" aria-label="Menu pengguna">
+              <Link to="/soal">Kelola soal</Link>
               <Link to="/buat-ujian">Buat soal</Link>
               <Link to="/cari-soal">Temukan soal</Link>
               <Link to="/cari-profil">Cari profil</Link>
@@ -156,7 +157,12 @@ export function Layout({ children }: { children?: ReactNode }) {
         </div>
       ) : null}
 
-      <main id="main" className="container page">
+      <main
+        id="main"
+        className={`container page ${
+          location.pathname === "/" ? "home-page-shell" : ""
+        }`}
+      >
         {children ?? <Outlet />}
       </main>
     </>

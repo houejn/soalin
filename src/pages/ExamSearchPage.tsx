@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
+  listAllExams,
   listCollections,
   listFeaturedExams,
   listPublicExams,
@@ -19,6 +20,7 @@ export function ExamSearchPage() {
   const q = params.get("q") || "";
   const [input, setInput] = useState(q);
   const [featured, setFeatured] = useState<Exam[]>([]);
+  const [allExams, setAllExams] = useState<Exam[]>([]);
   const [publicExams, setPublicExams] = useState<Exam[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
@@ -34,14 +36,21 @@ export function ExamSearchPage() {
     setLoading(true);
     setError("");
     try {
-      const [loadedFeatured, loadedPublic, loadedCollections, loadedAttempts] =
-        await Promise.all([
-          listFeaturedExams(100),
-          listPublicExams(100),
-          listCollections(60),
-          listStudentAttempts(profile.uid, 60),
-        ]);
+      const [
+        loadedFeatured,
+        loadedAll,
+        loadedPublic,
+        loadedCollections,
+        loadedAttempts,
+      ] = await Promise.all([
+        listFeaturedExams(100),
+        listAllExams(100),
+        listPublicExams(100),
+        listCollections(60),
+        listStudentAttempts(profile.uid, 60),
+      ]);
       setFeatured(loadedFeatured);
+      setAllExams(loadedAll);
       setPublicExams(loadedPublic);
       setCollections(loadedCollections);
       setAttempts(loadedAttempts);
@@ -76,12 +85,7 @@ export function ExamSearchPage() {
   const visibleExams = useMemo(() => {
     const source = needle
       ? publicExams
-      : [
-          ...featured,
-          ...publicExams
-            .filter((exam) => !featured.some((item) => item.id === exam.id))
-            .slice(0, 6),
-        ];
+      : allExams.filter((exam) => exam.featured || exam.bySoalin);
     return source
       .filter((exam) => {
         if (!needle) return true;
@@ -99,9 +103,14 @@ export function ExamSearchPage() {
   }, [publicExams, featured, needle]);
 
   const visibleCollections = useMemo(() => {
-    if (!needle) return collections;
-    return collections.filter((collection) =>
-      [collection.title, collection.description]
+    const source = needle
+      ? collections
+      : collections.filter(
+          (collection) => collection.featured || collection.bySoalin,
+        );
+    if (!needle) return source;
+    return source.filter((collection) =>
+      [collection.title, collection.description, collection.ownerHandle]
         .join(" ")
         .toLowerCase()
         .includes(needle),
@@ -121,7 +130,12 @@ export function ExamSearchPage() {
 
   return (
     <div className="search-page">
-      <h1 className="page-title">Temukan soal</h1>
+      <div className="search-title-row">
+        <h1 className="page-title">Temukan soal</h1>
+        <Link className="button" to="/koleksi/baru">
+          Buat koleksi
+        </Link>
+      </div>
       <form className="inline-search" onSubmit={handleSubmit} role="search">
         <input
           type="search"
@@ -157,7 +171,12 @@ export function ExamSearchPage() {
                   to={`/koleksi/${collection.id}`}
                   key={collection.id}
                 >
-                  <span className="small-label">Koleksi · By Soalin</span>
+                  <span className="small-label">
+                    {collection.bySoalin
+                      ? "Koleksi · By Soalin"
+                      : `Koleksi · @${collection.ownerHandle || collection.ownerName}`}
+                    {collection.featured ? " · Disematkan" : ""}
+                  </span>
                   <strong>{collection.title}</strong>
                   <span className="muted small">
                     {collection.examIds.length} set soal

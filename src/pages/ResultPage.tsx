@@ -228,6 +228,9 @@ export function ResultPage() {
       </section>
 
       <div className="result-footer-actions">
+        <Link className="button" to={`/ujian/${attempt.examId}`}>
+          Kerjakan ulang
+        </Link>
         <Link className="small" to="/">
           Kembali ke beranda
         </Link>

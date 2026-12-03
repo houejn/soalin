@@ -16,13 +16,16 @@ import { AttemptPage } from "./pages/AttemptPage";
 import { AuthPage } from "./pages/AuthPage";
 import { ExamSearchPage } from "./pages/ExamSearchPage";
 import { ProfileSearchPage } from "./pages/ProfileSearchPage";
+import { CollectionEditorPage } from "./pages/CollectionEditorPage";
 import { CollectionPage } from "./pages/CollectionPage";
+import { ManageQuestionsPage } from "./pages/ManageQuestionsPage";
 import { ComposeMessagePage } from "./pages/ComposeMessagePage";
 import { ContentEditorPage } from "./pages/ContentEditorPage";
 import { ContentViewPage } from "./pages/ContentViewPage";
 import { CreateExamPage } from "./pages/CreateExamPage";
 import { ExamDetailPage } from "./pages/ExamDetailPage";
 import { FormatPage } from "./pages/FormatPage";
+import { CreateGroupPage } from "./pages/CreateGroupPage";
 import { GroupPage } from "./pages/GroupPage";
 import { GroupsPage } from "./pages/GroupsPage";
 import { HomePage } from "./pages/HomePage";
@@ -194,11 +197,14 @@ export function App() {
             />
             <Route path="/cari-soal" element={<ExamSearchPage />} />
             <Route path="/cari-profil" element={<ProfileSearchPage />} />
+            <Route path="/soal" element={<ManageQuestionsPage />} />
+            <Route path="/koleksi/baru" element={<CollectionEditorPage />} />
             <Route
               path="/koleksi/:collectionId"
               element={<CollectionPage />}
             />
             <Route path="/grup" element={<GroupsPage />} />
+            <Route path="/grup/baru" element={<CreateGroupPage />} />
             <Route path="/grup/:groupId" element={<GroupPage />} />
             <Route path="/tulis" element={<MyContentPage />} />
             <Route path="/tulis/baru" element={<ContentEditorPage />} />

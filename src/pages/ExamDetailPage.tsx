@@ -5,7 +5,6 @@ import { getExam, listStudentAttempts, startAttempt } from "../lib/db";
 import { friendlyError, logError } from "../lib/errors";
 import { formatDate, formatDurationMinutes, percentage } from "../lib/format";
 import type { Attempt, Exam } from "../types";
-import { Breadcrumbs } from "../components/Breadcrumbs";
 import { EmptyState, ErrorState, Loading, Notice } from "../components/Feedback";
 import { Modal } from "../components/Modal";
 import { PageHeading } from "../components/PageHeading";
@@ -73,9 +72,6 @@ export function ExamDetailPage() {
 
   return (
     <div className="exam-detail">
-      <Breadcrumbs
-        items={[{ label: "Beranda", to: "/" }, { label: exam.title }]}
-      />
       <PageHeading
         title={exam.title}
         subtitle={

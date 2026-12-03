@@ -24,6 +24,9 @@ export interface Collection {
   examIds: string[];
   ownerUid: string;
   ownerName: string;
+  ownerHandle: string;
+  featured: boolean;
+  bySoalin: boolean;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -43,6 +46,7 @@ export interface Exam {
   durationMinutes: number;
   visibility: "public" | "unlisted";
   featured: boolean;
+  bySoalin: boolean;
   bankType: ExamBankType;
   typeCounts: Partial<Record<QuestionType, number>>;
   nextOrder: number;
@@ -230,15 +234,31 @@ export interface Post {
   updatedAt: Timestamp | null;
 }
 
+export type GroupVisibility = "public" | "private";
+export type GroupPostPolicy = "admin" | "members";
+
 export interface Group {
   id: string;
   name: string;
   description: string;
+  photoURL: string;
+  visibility: GroupVisibility;
+  postPolicy: GroupPostPolicy;
   ownerUid: string;
   ownerName: string;
   ownerHandle: string;
+  memberCount: number;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
+}
+
+export interface GroupMember {
+  id: string;
+  uid: string;
+  name: string;
+  handle: string;
+  photoURL: string;
+  joinedAt: Timestamp | null;
 }
 
 export interface GroupPost {
@@ -248,6 +268,7 @@ export interface GroupPost {
   authorName: string;
   authorHandle: string;
   body: string;
+  images: string[];
   createdAt: Timestamp | null;
 }
 
@@ -255,9 +276,11 @@ export interface GroupComment {
   id: string;
   groupId: string;
   postId: string;
+  parentId: string;
   authorUid: string;
   authorName: string;
   authorHandle: string;
+  photoURL: string;
   body: string;
   createdAt: Timestamp | null;
 }

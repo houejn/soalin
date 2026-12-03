@@ -23,6 +23,7 @@ import {
 import { getTypeLabel } from "../../shared/question-types.js";
 import type { Attempt, Exam, PublicQuestion } from "../types";
 import { AnswerEditor } from "../components/AnswerEditor";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { RichText } from "../components/RichText";
 import { ErrorState, Loading, Notice } from "../components/Feedback";
 import { LoadingOverlay } from "../components/LoadingOverlay";
@@ -377,6 +378,13 @@ export function AttemptPage() {
 
   return (
     <div className="attempt-page">
+      <Breadcrumbs
+        items={[
+          { label: "Beranda", to: "/" },
+          { label: attempt.examTitle, to: `/ujian/${attempt.examId}` },
+          { label: "Kerjakan" },
+        ]}
+      />
       <header className="attempt-head">
         <h1>{attempt.examTitle}</h1>
       </header>

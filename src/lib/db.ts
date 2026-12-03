@@ -5,11 +5,13 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   orderBy,
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
   Timestamp,
   updateDoc,
   where,
@@ -26,6 +28,7 @@ import type {
   Exam,
   Group,
   GroupComment,
+  GroupMember,
   GroupPost,
   Message,
   Post,
@@ -137,6 +140,7 @@ function mapExam(id: string, data: DocumentData): Exam {
     durationMinutes: asNumber(data.durationMinutes),
     visibility: data.visibility === "unlisted" ? "unlisted" : "public",
     featured: data.featured === true,
+    bySoalin: data.bySoalin === true,
     bankType: data.bankType === "single" ? "single" : "playlist",
     typeCounts:
       data.typeCounts && typeof data.typeCounts === "object"
@@ -293,11 +297,26 @@ function mapGroup(id: string, data: DocumentData): Group {
     id,
     name: asString(data.name, "Grup"),
     description: asString(data.description),
+    photoURL: asString(data.photoURL),
+    visibility: data.visibility === "private" ? "private" : "public",
+    postPolicy: data.postPolicy === "members" ? "members" : "admin",
     ownerUid: asString(data.ownerUid),
     ownerName: asString(data.ownerName, "Pengguna"),
     ownerHandle: asString(data.ownerHandle),
+    memberCount: Number(data.memberCount) || 0,
     createdAt: data.createdAt || null,
     updatedAt: data.updatedAt || null,
+  };
+}
+
+function mapGroupMember(id: string, data: DocumentData): GroupMember {
+  return {
+    id,
+    uid: asString(data.uid),
+    name: asString(data.name, "Pengguna"),
+    handle: asString(data.handle),
+    photoURL: asString(data.photoURL),
+    joinedAt: data.joinedAt || null,
   };
 }
 
@@ -309,6 +328,9 @@ function mapGroupPost(id: string, data: DocumentData): GroupPost {
     authorName: asString(data.authorName, "Pengguna"),
     authorHandle: asString(data.authorHandle),
     body: asString(data.body),
+    images: Array.isArray(data.images)
+      ? data.images.filter((item): item is string => typeof item === "string")
+      : [],
     createdAt: data.createdAt || null,
   };
 }
@@ -318,9 +340,11 @@ function mapGroupComment(id: string, data: DocumentData): GroupComment {
     id,
     groupId: asString(data.groupId),
     postId: asString(data.postId),
+    parentId: asString(data.parentId),
     authorUid: asString(data.authorUid),
     authorName: asString(data.authorName, "Pengguna"),
     authorHandle: asString(data.authorHandle),
+    photoURL: asString(data.photoURL),
     body: asString(data.body),
     createdAt: data.createdAt || null,
   };
@@ -336,6 +360,9 @@ function mapCollection(id: string, data: DocumentData): Collection {
       : [],
     ownerUid: asString(data.ownerUid),
     ownerName: asString(data.ownerName, "Soalin"),
+    ownerHandle: asString(data.ownerHandle),
+    featured: data.featured === true,
+    bySoalin: data.bySoalin === true,
     createdAt: data.createdAt || null,
     updatedAt: data.updatedAt || null,
   };
@@ -597,6 +624,7 @@ export async function createExam(
     durationMinutes: duration,
     visibility: input.visibility,
     featured: false,
+    bySoalin: profile.isAdmin,
     bankType: "playlist",
     typeCounts: {},
     nextOrder: 1,
@@ -662,10 +690,52 @@ export async function createCollection(
     examIds: input.examIds.slice(0, 30),
     ownerUid: profile.uid,
     ownerName: profile.displayName,
+    ownerHandle: profile.handle,
+    featured: false,
+    bySoalin: profile.isAdmin,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
   return ref.id;
+}
+
+export async function listFeaturedCollections(max = 60): Promise<Collection[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "collections"),
+      where("featured", "==", true),
+      limit(max),
+    ),
+  );
+  return byNewest(
+    snap.docs.map((item) => mapCollection(item.id, item.data())),
+  );
+}
+
+export async function listOwnedCollections(
+  ownerUid: string,
+  max = 60,
+): Promise<Collection[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "collections"),
+      where("ownerUid", "==", ownerUid),
+      limit(max),
+    ),
+  );
+  return byNewest(
+    snap.docs.map((item) => mapCollection(item.id, item.data())),
+  );
+}
+
+export async function setCollectionFeatured(
+  collectionId: string,
+  featured: boolean,
+): Promise<void> {
+  await updateDoc(doc(requireDb(), "collections", collectionId), {
+    featured,
+    updatedAt: serverTimestamp(),
+  });
 }
 
 export async function deleteCollection(id: string): Promise<void> {
@@ -1073,7 +1143,7 @@ export async function listAttemptReview(
 /* Grup                                                               */
 /* ------------------------------------------------------------------ */
 
-export async function listGroups(max = 50): Promise<Group[]> {
+export async function listGroups(max = 80): Promise<Group[]> {
   const snap = await getDocs(
     query(collection(requireDb(), "groups"), limit(max)),
   );
@@ -1087,7 +1157,13 @@ export async function getGroup(groupId: string): Promise<Group | null> {
 
 export async function createGroup(
   profile: UserProfile,
-  input: { name: string; description: string },
+  input: {
+    name: string;
+    description: string;
+    photoURL: string;
+    visibility: "public" | "private";
+    postPolicy: "admin" | "members";
+  },
 ): Promise<string> {
   const name = input.name.trim();
   if (name.length < 3 || name.length > 80) {
@@ -1096,13 +1172,103 @@ export async function createGroup(
   const ref = await addDoc(collection(requireDb(), "groups"), {
     name,
     description: input.description.trim().slice(0, 300),
+    photoURL: input.photoURL,
+    visibility: input.visibility,
+    postPolicy: input.postPolicy,
     ownerUid: profile.uid,
     ownerName: profile.displayName,
     ownerHandle: profile.handle,
+    memberCount: 1,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  await setDoc(
+    doc(requireDb(), "groups", ref.id, "members", profile.uid),
+    {
+      uid: profile.uid,
+      name: profile.displayName,
+      handle: profile.handle,
+      photoURL: profile.photoURL || "",
+      joinedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
   return ref.id;
+}
+
+export async function updateGroupSettings(
+  group: Group,
+  input: {
+    name: string;
+    description: string;
+    photoURL: string;
+    visibility: "public" | "private";
+    postPolicy: "admin" | "members";
+  },
+): Promise<void> {
+  await updateDoc(doc(requireDb(), "groups", group.id), {
+    name: input.name.trim().slice(0, 80),
+    description: input.description.trim().slice(0, 300),
+    photoURL: input.photoURL,
+    visibility: input.visibility,
+    postPolicy: input.postPolicy,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function listGroupMembers(
+  groupId: string,
+  max = 100,
+): Promise<GroupMember[]> {
+  const snap = await getDocs(
+    query(
+      collection(requireDb(), "groups", groupId, "members"),
+      limit(max),
+    ),
+  );
+  return snap.docs
+    .map((item) => mapGroupMember(item.id, item.data()))
+    .sort(
+      (a, b) =>
+        (a.joinedAt?.toMillis?.() || 0) -
+        (b.joinedAt?.toMillis?.() || 0),
+    );
+}
+
+export async function isGroupMember(
+  groupId: string,
+  uid: string,
+): Promise<boolean> {
+  const snap = await getDoc(
+    doc(requireDb(), "groups", groupId, "members", uid),
+  );
+  return snap.exists();
+}
+
+export async function joinGroup(
+  profile: UserProfile,
+  group: Group,
+): Promise<void> {
+  const memberRef = doc(
+    requireDb(),
+    "groups",
+    group.id,
+    "members",
+    profile.uid,
+  );
+  const current = await getDoc(memberRef);
+  if (current.exists()) return;
+  await setDoc(memberRef, {
+    uid: profile.uid,
+    name: profile.displayName,
+    handle: profile.handle,
+    photoURL: profile.photoURL || "",
+    joinedAt: serverTimestamp(),
+  });
+  await updateDoc(doc(requireDb(), "groups", group.id), {
+    memberCount: increment(1),
+    updatedAt: serverTimestamp(),
+  });
 }
 
 export async function listGroupPosts(
@@ -1122,15 +1288,19 @@ export async function createGroupPost(
   profile: UserProfile,
   groupId: string,
   bodyInput: string,
+  images: string[] = [],
 ): Promise<void> {
   const body = bodyInput.trim();
-  if (!body) throw new Error("Tulis isi postingan.");
+  if (!body && images.length === 0) {
+    throw new Error("Tulis isi postingan atau pilih gambar.");
+  }
   await addDoc(collection(requireDb(), "groups", groupId, "posts"), {
     groupId,
     authorUid: profile.uid,
     authorName: profile.displayName,
     authorHandle: profile.handle,
     body: body.slice(0, 5000),
+    images: images.slice(0, 9),
     createdAt: serverTimestamp(),
   });
 }
@@ -1138,7 +1308,7 @@ export async function createGroupPost(
 export async function listGroupComments(
   groupId: string,
   postId: string,
-  max = 100,
+  max = 200,
 ): Promise<GroupComment[]> {
   const snap = await getDocs(
     query(
@@ -1153,9 +1323,13 @@ export async function listGroupComments(
       limit(max),
     ),
   );
-  return byNewest(
-    snap.docs.map((item) => mapGroupComment(item.id, item.data())),
-  );
+  return snap.docs
+    .map((item) => mapGroupComment(item.id, item.data()))
+    .sort(
+      (a, b) =>
+        (a.createdAt?.toMillis?.() || 0) -
+        (b.createdAt?.toMillis?.() || 0),
+    );
 }
 
 export async function createGroupComment(
@@ -1163,6 +1337,7 @@ export async function createGroupComment(
   groupId: string,
   postId: string,
   bodyInput: string,
+  parentId = "",
 ): Promise<void> {
   const body = bodyInput.trim();
   if (!body) throw new Error("Tulis komentar.");
@@ -1178,9 +1353,11 @@ export async function createGroupComment(
     {
       groupId,
       postId,
+      parentId,
       authorUid: profile.uid,
       authorName: profile.displayName,
       authorHandle: profile.handle,
+      photoURL: profile.photoURL || "",
       body: body.slice(0, 2000),
       createdAt: serverTimestamp(),
     },
@@ -1368,14 +1545,14 @@ export async function listPublishedArticles(max = 30): Promise<Article[]> {
     query(
       collection(requireDb(), "articles"),
       where("published", "==", true),
-      limit(max),
+      limit(Math.max(max * 4, 80)),
     ),
   );
   return byNewest(
     snap.docs
       .map((item) => mapArticle(item.id, item.data()))
       .filter((article) => article.kind === "artikel"),
-  );
+  ).slice(0, max);
 }
 
 export async function listPublishedMaterials(max = 60): Promise<Article[]> {

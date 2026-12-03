@@ -13,6 +13,7 @@ import {
   listAllArticles,
   listAllExams,
   listCollections,
+  setCollectionFeatured,
   setExamFeatured,
 } from "../lib/db";
 import { blocksPlainText } from "../lib/content";
@@ -111,6 +112,24 @@ export function AdminPage() {
       await load();
     } catch (collectionError) {
       setNotice(friendlyError(collectionError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePinCollection(collection: Collection) {
+    setBusy(true);
+    setNotice("");
+    try {
+      await setCollectionFeatured(collection.id, !collection.featured);
+      setNotice(
+        collection.featured
+          ? "Koleksi dilepas dari Temukan soal."
+          : "Koleksi disematkan ke Temukan soal.",
+      );
+      await load();
+    } catch (pinError) {
+      setNotice(friendlyError(pinError));
     } finally {
       setBusy(false);
     }
@@ -246,17 +265,30 @@ export function AdminPage() {
                     </Link>
                   </h3>
                   <p className="muted small">
-                    {collection.examIds.length} set soal
+                    {collection.examIds.length} set soal ·{" "}
+                    {collection.bySoalin
+                      ? "By Soalin"
+                      : `@${collection.ownerHandle}`}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="link-button danger-link"
-                  onClick={() => void handleDeleteCollection(collection)}
-                  disabled={busy}
-                >
-                  Hapus
-                </button>
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="button button-small"
+                    onClick={() => void handlePinCollection(collection)}
+                    disabled={busy}
+                  >
+                    {collection.featured ? "Lepas" : "Sematkan"}
+                  </button>
+                  <button
+                    type="button"
+                    className="link-button danger-link"
+                    onClick={() => void handleDeleteCollection(collection)}
+                    disabled={busy}
+                  >
+                    Hapus
+                  </button>
+                </div>
               </div>
             ))}
           </div>

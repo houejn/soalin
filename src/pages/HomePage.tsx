@@ -113,11 +113,11 @@ export function HomePage() {
             </span>
           </Link>
 
-          <Link className="home-tool" to="/buat-ujian">
+          <Link className="home-tool" to="/soal">
             <EditIcon size={18} />
             <span>
-              <strong>Buat soal</strong>
-              <small>Soal baru</small>
+              <strong>Kelola soal</strong>
+              <small>Soal & koleksi</small>
             </span>
           </Link>
 
@@ -213,8 +213,8 @@ export function HomePage() {
         <section className="home-section">
           <div className="section-head">
             <h2>Soal saya</h2>
-            <Link className="small" to="/buat-ujian">
-              Buat soal
+            <Link className="small" to="/soal">
+              Kelola soal
             </Link>
           </div>
           {owned.length === 0 ? (

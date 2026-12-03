@@ -42,6 +42,11 @@ export function AuthPage() {
     }
   }, [status, from, navigate]);
 
+  useEffect(() => {
+    const mode = params.get("mode");
+    if (mode === "daftar") setView("daftar");
+  }, [params]);
+
   function switchView(next: View) {
     setView(next);
     setError("");
@@ -121,47 +126,26 @@ export function AuthPage() {
     <div className="public-page">
       <PublicHeader />
       <main className="auth-page auth-page-simple">
-        <section className="auth-card">
+        <section className="auth-card auth-card-plain">
           {configError ? (
             <Notice kind="error" title="Konfigurasi Firebase belum lengkap">
               <p>{configError}</p>
             </Notice>
           ) : (
             <>
-              {view !== "lupa" ? (
-                <div className="segmented-control" role="tablist">
-                  <button
-                    type="button"
-                    className={view === "masuk" ? "active" : ""}
-                    onClick={() => switchView("masuk")}
-                    role="tab"
-                    aria-selected={view === "masuk"}
-                  >
-                    Masuk
-                  </button>
-                  <button
-                    type="button"
-                    className={view === "daftar" ? "active" : ""}
-                    onClick={() => switchView("daftar")}
-                    role="tab"
-                    aria-selected={view === "daftar"}
-                  >
-                    Daftar
-                  </button>
-                </div>
-              ) : null}
+              <h1 className="auth-title">
+                {view === "lupa"
+                  ? "Lupa kata sandi"
+                  : view === "daftar"
+                    ? "Daftar"
+                    : "Masuk"}
+              </h1>
 
-              {view === "lupa" ? (
-                <h1 className="auth-title">Lupa kata sandi</h1>
-              ) : (
-                <h1 className="sr-only">
-                  {view === "masuk" ? "Masuk" : "Daftar"}
-                </h1>
-              )}
-
-              <form onSubmit={handleSubmit} className="stack">
-                <label className="field">
-                  <span>{view === "masuk" ? "Email atau username" : "Email"}</span>
+              <form onSubmit={handleSubmit} className="auth-form">
+                <label className="auth-field">
+                  <span className="auth-label">
+                    {view === "masuk" ? "Email/username" : "Email"}
+                  </span>
                   <input
                     type={view === "masuk" ? "text" : "email"}
                     autoComplete={view === "masuk" ? "username" : "email"}
@@ -169,7 +153,9 @@ export function AuthPage() {
                     value={identifier}
                     onChange={(event) => setIdentifier(event.target.value)}
                     placeholder={
-                      view === "masuk" ? "nama@email.com atau abc123" : "nama@email.com"
+                      view === "masuk"
+                        ? "nama@email.com atau abc123"
+                        : "nama@email.com"
                     }
                     disabled={busy}
                     autoCapitalize="none"
@@ -179,9 +165,9 @@ export function AuthPage() {
                 </label>
 
                 {view !== "lupa" ? (
-                  <label className="field">
-                    <span>Kata sandi</span>
-                    <div className="password-field">
+                  <label className="auth-field">
+                    <span className="auth-label">Kata sandi</span>
+                    <span className="password-field">
                       <input
                         type={showPassword ? "text" : "password"}
                         autoComplete={
@@ -206,14 +192,14 @@ export function AuthPage() {
                       >
                         {showPassword ? "Sembunyikan" : "Lihat"}
                       </button>
-                    </div>
+                    </span>
                   </label>
                 ) : null}
 
                 {view === "daftar" ? (
-                  <label className="field">
-                    <span>Ulangi kata sandi</span>
-                    <div className="password-field">
+                  <label className="auth-field">
+                    <span className="auth-label">Ulangi sandi</span>
+                    <span className="password-field">
                       <input
                         type={showPassword ? "text" : "password"}
                         autoComplete="new-password"
@@ -224,12 +210,15 @@ export function AuthPage() {
                         required
                         minLength={8}
                       />
-                    </div>
+                    </span>
                   </label>
                 ) : null}
 
-                {view === "masuk" ? (
-                  <div className="form-inline-right">
+                <InlineError>{error}</InlineError>
+                {message ? <p className="form-success">{message}</p> : null}
+
+                <div className="auth-actions">
+                  {view === "masuk" ? (
                     <button
                       type="button"
                       className="link-button"
@@ -237,33 +226,39 @@ export function AuthPage() {
                     >
                       Lupa kata sandi?
                     </button>
-                  </div>
-                ) : null}
-
-                <InlineError>{error}</InlineError>
-                {message ? <p className="form-success">{message}</p> : null}
-
-                <button
-                  type="submit"
-                  className="button button-primary button-block"
-                  disabled={busy}
-                >
-                  {busy
-                    ? "Memproses…"
-                    : view === "masuk"
-                      ? "Masuk"
-                      : view === "daftar"
-                        ? "Buat akun"
-                        : "Kirim tautan reset"}
-                </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => switchView("masuk")}
+                    >
+                      Kembali
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="button button-primary"
+                    disabled={busy}
+                  >
+                    {busy
+                      ? "Memproses…"
+                      : view === "masuk"
+                        ? "Masuk"
+                        : view === "daftar"
+                          ? "Buat akun"
+                          : "Kirim tautan reset"}
+                  </button>
+                </div>
               </form>
 
               {view !== "lupa" ? (
                 <>
-                  <div className="divider"><span>atau</span></div>
+                  <div className="divider">
+                    <span>atau</span>
+                  </div>
                   <button
                     type="button"
-                    className="button button-block button-google"
+                    className="button button-google"
                     onClick={handleGoogle}
                     disabled={busy}
                   >
@@ -271,43 +266,31 @@ export function AuthPage() {
                     Lanjutkan dengan Google
                   </button>
                 </>
-              ) : (
+              ) : null}
+
+              {view === "masuk" ? (
                 <p className="auth-help">
+                  Belum punya akun?{" "}
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => switchView("daftar")}
+                  >
+                    Daftar
+                  </button>
+                </p>
+              ) : view === "daftar" ? (
+                <p className="auth-help">
+                  Sudah punya akun?{" "}
                   <button
                     type="button"
                     className="link-button"
                     onClick={() => switchView("masuk")}
                   >
-                    Kembali ke masuk
+                    Masuk
                   </button>
                 </p>
-              )}
-
-              <p className="auth-help">
-                {view === "daftar" ? (
-                  <>
-                    Sudah punya akun?{" "}
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => switchView("masuk")}
-                    >
-                      Masuk
-                    </button>
-                  </>
-                ) : view === "masuk" ? (
-                  <>
-                    Belum punya akun?{" "}
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => switchView("daftar")}
-                    >
-                      Daftar
-                    </button>
-                  </>
-                ) : null}
-              </p>
+              ) : null}
             </>
           )}
           <p className="auth-footer">

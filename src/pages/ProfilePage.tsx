@@ -12,6 +12,7 @@ import { blocksPlainText } from "../lib/content";
 import { formatDate, percentage, truncate } from "../lib/format";
 import { friendlyError, logError } from "../lib/errors";
 import type { Attempt, Exam, Post, UserProfile } from "../types";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { EmptyState, ErrorState, Loading } from "../components/Feedback";
 import { ExamRow } from "../components/ExamRow";
 import { MessageIcon } from "../components/Icons";
@@ -75,6 +76,12 @@ export function ProfilePage() {
 
   return (
     <div className="profile-page">
+      <Breadcrumbs
+        items={[
+          { label: "Beranda", to: "/" },
+          { label: `@${person.handle}` },
+        ]}
+      />
       <header className="profile-head">
         <UserAvatar
           name={person.displayName}

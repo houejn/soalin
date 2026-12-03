@@ -23,7 +23,6 @@ import {
   truncate,
 } from "../lib/format";
 import type { Attempt, Exam, PublicQuestion } from "../types";
-import { Breadcrumbs } from "../components/Breadcrumbs";
 import { EmptyState, ErrorState, Loading, Notice } from "../components/Feedback";
 import { Modal } from "../components/Modal";
 import { PageHeading } from "../components/PageHeading";
@@ -165,13 +164,6 @@ export function ManageExamPage() {
 
   return (
     <div>
-      <Breadcrumbs
-        items={[
-          { label: "Beranda", to: "/" },
-          { label: truncate(exam.title, 48), to: `/ujian/${exam.id}` },
-          { label: "Kelola" },
-        ]}
-      />
       <PageHeading
         title={exam.title}
         subtitle={`${exam.questionCount} soal · ${exam.maxScore} poin · ${formatDurationMinutes(

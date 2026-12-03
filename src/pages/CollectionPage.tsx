@@ -43,7 +43,15 @@ export function CollectionPage() {
     <div>
       <PageHeading
         title={collection.title}
-        subtitle={`${exams.length} set soal · By Soalin`}
+        subtitle={
+          <>
+            {exams.length} set soal ·{" "}
+            {collection.bySoalin
+              ? "By Soalin"
+              : `oleh @${collection.ownerHandle || collection.ownerName}`}
+            {collection.featured ? " · Disematkan admin" : ""}
+          </>
+        }
       />
       {collection.description ? (
         <p className="muted">{collection.description}</p>
